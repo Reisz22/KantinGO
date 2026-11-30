@@ -1,0 +1,8 @@
+{
+    "name": "kantingo/monorepo-root",
+    "scripts": {
+        "post-install-cmd": [
+            "composer install --working-dir=backend --no-dev --optimize-autoloader --no-interaction"
+        ]
+    }
+}
