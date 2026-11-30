@@ -3,6 +3,9 @@
     "scripts": {
         "post-install-cmd": [
             "composer install --working-dir=backend --no-dev --optimize-autoloader --no-interaction"
+        ],
+        "post-update-cmd": [
+            "composer install --working-dir=backend --no-dev --optimize-autoloader --no-interaction"
         ]
     }
 }
