@@ -45,7 +45,7 @@ export class ApiError extends Error {
 }
 
 export function getApiBaseUrl(): string {
-  const url = import.meta.env.VITE_API_URL || "http://localhost:8000/api/v1";
+  const url = import.meta.env.VITE_API_URL || "/api/v1";
   return String(url).replace(/\/+$/, "");
 }
 
