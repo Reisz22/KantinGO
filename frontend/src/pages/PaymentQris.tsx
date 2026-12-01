@@ -11,11 +11,11 @@ import {
   Store,
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import PageHeader from "../components/PageHeader";
 import { createOrder, paymentsApi } from "../lib/api";
-import { isMockMode } from "../lib/auth";
+import { ApiError, isMockMode } from "../lib/auth";
 import { useCart } from "../lib/cart";
 import { formatRupiah } from "../lib/format";
 
@@ -53,45 +53,55 @@ export default function PaymentQris() {
   const warungNama = orderState?.warungNama || "Kantin Kampus";
   const pickupTime = orderState?.pickupTime || "Secepatnya (±10 mnt)";
 
-  const initPayment = useCallback(async () => {
-    if (!orderState || !orderState.total) return;
-    if (isMockMode()) {
-      setQrPayload(`https://kantingo.local/simulasi-bayar/MOCK-${Date.now()}`);
-      setTimeLeft(600);
-      setPaymentStatus("pending");
-      return;
+  const hasInitializedRef = useRef(false);
+  const isInitializingRef = useRef(false);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  const isTransientError = (err: unknown): boolean => {
+    if (err instanceof ApiError) {
+      return err.status >= 500;
     }
+    return true;
+  };
 
-    setErrorMsg("");
-    setPaymentStatus("loading");
-    try {
-      let targetOrderId = backendOrderId;
-      let targetOrderCode = backendOrderCode;
-
-      if (!targetOrderId) {
-        const createdOrder = await createOrder({
-          kodePesanan: "",
-          warungId: String(orderState.warungId || ""),
-          warungNama,
-          items: orderState.items || [],
-          waktuPengambilan: orderState.pickupTimeValue || orderState.pickupTime,
-          voucher: orderState.voucher || null,
-          subtotal: orderState.subtotal || 0,
-          diskon: orderState.discountAmount || 0,
-          biayaLayanan: orderState.serviceFee || 0,
-          total: orderState.total,
-          dibuatPada: new Date().toISOString(),
-          status: "diproses",
-          sudahDiulas: false,
-          idempotencyKey: orderState.idempotencyKey,
-        });
-        targetOrderId = createdOrder.id;
-        targetOrderCode = createdOrder.kodePesanan;
-        setBackendOrderId(targetOrderId);
-        setBackendOrderCode(targetOrderCode);
+  const withRetry = useCallback(
+    async <T,>(fn: () => Promise<T>, maxRetries = 2, baseDelayMs = 600): Promise<T> => {
+      let lastError: unknown;
+      for (let attempt = 0; attempt <= maxRetries; attempt++) {
+        try {
+          return await fn();
+        } catch (err) {
+          lastError = err;
+          if (attempt >= maxRetries || !isTransientError(err) || !isMountedRef.current) {
+            throw err;
+          }
+          await new Promise((resolve) => setTimeout(resolve, baseDelayMs * (attempt + 1)));
+          if (!isMountedRef.current) {
+            throw err;
+          }
+        }
       }
+      throw lastError;
+    },
+    []
+  );
 
-      const payment = await paymentsApi.createPayment(targetOrderId);
+  const applyPaymentData = useCallback(
+    (payment: {
+      qr_payload: string;
+      code: string;
+      amount: number;
+      expires_at: string | null;
+      status: "pending" | "paid" | "expired" | "refunded";
+    }) => {
+      setErrorMsg("");
       setQrPayload(payment.qr_payload);
       setPaymentCode(payment.code);
       setTotalAmount(payment.amount);
@@ -108,17 +118,98 @@ export default function PaymentQris() {
           ? "expired"
           : "pending"
       );
+    },
+    []
+  );
+
+  const initPayment = useCallback(async () => {
+    if (!orderState || !orderState.total || isInitializingRef.current) return;
+
+    if (isMockMode()) {
+      setErrorMsg("");
+      setQrPayload(`https://kantingo.local/simulasi-bayar/MOCK-${Date.now()}`);
+      setTimeLeft(600);
+      setPaymentStatus("pending");
+      return;
+    }
+
+    isInitializingRef.current = true;
+    setErrorMsg("");
+    setPaymentStatus("loading");
+
+    try {
+      let targetOrderId = backendOrderId;
+      let targetOrderCode = backendOrderCode;
+
+      if (!targetOrderId) {
+        const createdOrder = await withRetry(() =>
+          createOrder({
+            kodePesanan: "",
+            warungId: String(orderState.warungId || ""),
+            warungNama,
+            items: orderState.items || [],
+            waktuPengambilan: orderState.pickupTimeValue || orderState.pickupTime,
+            voucher: orderState.voucher || null,
+            subtotal: orderState.subtotal || 0,
+            diskon: orderState.discountAmount || 0,
+            biayaLayanan: orderState.serviceFee || 0,
+            total: orderState.total,
+            dibuatPada: new Date().toISOString(),
+            status: "diproses",
+            sudahDiulas: false,
+            idempotencyKey: orderState.idempotencyKey,
+          })
+        );
+        if (!isMountedRef.current) return;
+        targetOrderId = createdOrder.id;
+        targetOrderCode = createdOrder.kodePesanan;
+        setBackendOrderId(targetOrderId);
+        setBackendOrderCode(targetOrderCode);
+      }
+
+      // Cek GET payment terlebih dahulu agar tidak memanggil POST pay berulang bila payment sudah ada.
+      let existingPayment: Awaited<ReturnType<typeof paymentsApi.getPaymentStatus>> | null = null;
+      try {
+        existingPayment = await withRetry(() => paymentsApi.getPaymentStatus(targetOrderId!));
+      } catch (err) {
+        if (!(err instanceof ApiError && err.status === 404)) {
+          throw err;
+        }
+      }
+
+      if (!isMountedRef.current) return;
+
+      const isExistingActive =
+        existingPayment &&
+        (existingPayment.status === "paid" ||
+          (existingPayment.status === "pending" &&
+            (!existingPayment.expires_at ||
+              new Date(existingPayment.expires_at).getTime() > Date.now())));
+
+      if (isExistingActive && existingPayment) {
+        applyPaymentData(existingPayment);
+        return;
+      }
+
+      const payment = await withRetry(() => paymentsApi.createPayment(targetOrderId!));
+      if (!isMountedRef.current) return;
+      applyPaymentData(payment);
     } catch (err: any) {
+      if (!isMountedRef.current) return;
       setErrorMsg(
         err?.message || "Gagal terhubung ke server pembayaran. Periksa koneksi Anda lalu coba lagi."
       );
       setPaymentStatus("error");
+    } finally {
+      isInitializingRef.current = false;
     }
-  }, [orderState, backendOrderId, backendOrderCode, warungNama]);
+  }, [orderState, backendOrderId, backendOrderCode, warungNama, withRetry, applyPaymentData]);
 
   useEffect(() => {
-    initPayment();
-  }, []);
+    if (hasInitializedRef.current) return;
+    hasInitializedRef.current = true;
+    void initPayment();
+  }, [initPayment]);
 
   useEffect(() => {
     if (!expiresAt) return;
@@ -135,7 +226,9 @@ export default function PaymentQris() {
   }, [expiresAt, paymentStatus]);
 
   useEffect(() => {
-    if (isMockMode() || !backendOrderId || paymentStatus !== "pending") return;
+    if (isMockMode() || !backendOrderId || paymentStatus !== "pending" || (!qrPayload && !paymentCode)) {
+      return;
+    }
 
     const poller = setInterval(async () => {
       try {
@@ -161,7 +254,7 @@ export default function PaymentQris() {
     }, 3000);
 
     return () => clearInterval(poller);
-  }, [backendOrderId, backendOrderCode, paymentStatus, navigate, orderState, clearCart]);
+  }, [backendOrderId, backendOrderCode, paymentStatus, qrPayload, paymentCode, navigate, orderState, clearCart]);
 
   if (!orderState || !orderState.total) {
     return null;
@@ -188,23 +281,20 @@ export default function PaymentQris() {
       await initPayment();
       return;
     }
+    if (isInitializingRef.current) return;
+    isInitializingRef.current = true;
     setErrorMsg("");
     setPaymentStatus("loading");
     try {
-      const payment = await paymentsApi.createPayment(backendOrderId);
-      setQrPayload(payment.qr_payload);
-      setPaymentCode(payment.code);
-      setTotalAmount(payment.amount);
-      setExpiresAt(payment.expires_at);
-      if (payment.expires_at) {
-        setTimeLeft(
-          Math.max(0, Math.floor((new Date(payment.expires_at).getTime() - Date.now()) / 1000))
-        );
-      }
-      setPaymentStatus("pending");
+      const payment = await withRetry(() => paymentsApi.createPayment(backendOrderId));
+      if (!isMountedRef.current) return;
+      applyPaymentData(payment);
     } catch (err: any) {
+      if (!isMountedRef.current) return;
       setErrorMsg(err?.message || "Gagal membuat QR baru. Silakan coba lagi.");
       setPaymentStatus("error");
+    } finally {
+      isInitializingRef.current = false;
     }
   };
 
@@ -264,7 +354,7 @@ export default function PaymentQris() {
     <div className="w-full max-w-5xl mx-auto px-4 md:px-6 lg:px-8 py-4 md:py-8 space-y-6">
       <PageHeader title="Pembayaran QRIS" backTo="/checkout" />
 
-      {errorMsg && (
+      {errorMsg && !qrPayload && paymentStatus === "error" && (
         <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
           {errorMsg}
         </div>
@@ -285,9 +375,14 @@ export default function PaymentQris() {
 
               <div className="relative w-full aspect-square bg-slate-50 rounded-2xl p-4 flex items-center justify-center border border-slate-100">
                 {paymentStatus === "loading" ? (
-                  <div className="flex flex-col items-center justify-center gap-2 text-center">
-                    <Loader2 className="w-10 h-10 text-primary animate-spin" />
-                    <p className="text-xs font-semibold text-navy/60">Membuat kode QRIS...</p>
+                  <div className="w-full h-full flex flex-col items-center justify-center gap-3 text-center">
+                    <div className="w-36 h-36 rounded-2xl bg-slate-200/80 animate-pulse flex items-center justify-center">
+                      <Loader2 className="w-8 h-8 text-primary animate-spin" />
+                    </div>
+                    <div className="space-y-1.5 w-36">
+                      <div className="h-2.5 bg-slate-200 rounded-full animate-pulse" />
+                      <p className="text-[11px] font-semibold text-navy/60">Memuat kode QRIS...</p>
+                    </div>
                   </div>
                 ) : paymentStatus === "error" ? (
                   <div className="flex flex-col items-center justify-center p-4 text-center space-y-3">
