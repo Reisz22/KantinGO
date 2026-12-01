@@ -4,6 +4,8 @@ use App\Http\Controllers\Api\V1\AdminPartnerController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\CanteenController;
 use App\Http\Controllers\Api\V1\CategoryController;
+use App\Http\Controllers\Api\V1\HealthController;
+use App\Http\Controllers\Api\V1\HomeController;
 use App\Http\Controllers\Api\V1\MenuController;
 use App\Http\Controllers\Api\V1\NotificationController;
 use App\Http\Controllers\Api\V1\OrderController;
@@ -19,16 +21,8 @@ use App\Http\Controllers\Api\V1\VoucherController;
 use App\Http\Controllers\Api\V1\WarungController;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/health', function () {
-    return response()->json([
-        'success' => true,
-        'message' => 'Server KantinGO berjalan normal.',
-        'data' => [
-            'status' => 'ok',
-            'timestamp' => now()->toIso8601String(),
-        ],
-    ]);
-});
+Route::get('/health', HealthController::class);
+Route::get('/home', HomeController::class)->middleware('cache.public:vary-auth');
 
 Route::prefix('auth')->group(function () {
     Route::middleware('throttle:auth')->group(function () {
@@ -45,20 +39,22 @@ Route::prefix('auth')->group(function () {
     });
 });
 
-Route::get('/canteens', [CanteenController::class, 'index']);
-Route::get('/canteens/{canteen}', [CanteenController::class, 'show']);
+Route::middleware('cache.public')->group(function () {
+    Route::get('/canteens', [CanteenController::class, 'index']);
+    Route::get('/canteens/{canteen}', [CanteenController::class, 'show']);
 
-Route::get('/categories', [CategoryController::class, 'index']);
+    Route::get('/categories', [CategoryController::class, 'index']);
 
-Route::get('/warungs', [WarungController::class, 'index']);
-Route::get('/warungs/{warung}', [WarungController::class, 'show']);
-Route::get('/warungs/{warung}/menus', [WarungController::class, 'menus']);
-Route::get('/warungs/{warung}/reviews', [WarungController::class, 'reviews']);
+    Route::get('/warungs', [WarungController::class, 'index']);
+    Route::get('/warungs/{warung}', [WarungController::class, 'show']);
+    Route::get('/warungs/{warung}/menus', [WarungController::class, 'menus']);
+    Route::get('/warungs/{warung}/reviews', [WarungController::class, 'reviews']);
 
-Route::get('/menus/popular', [MenuController::class, 'popular']);
-Route::get('/menus/{menu}', [MenuController::class, 'show']);
+    Route::get('/menus/popular', [MenuController::class, 'popular']);
+    Route::get('/menus/{menu}', [MenuController::class, 'show']);
 
-Route::get('/search', SearchController::class);
+    Route::get('/search', SearchController::class);
+});
 
 Route::get('/payments/simulate/{code}', [PaymentController::class, 'simulateShow'])
     ->middleware('throttle:payment-simulate-read');

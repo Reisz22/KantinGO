@@ -15,7 +15,22 @@ class MenuController extends Controller
     {
         $perPage = min((int) $request->input('per_page', 10), 50);
 
-        $menus = Menu::with(['warung:id,name,slug,logo_path,is_open,status', 'category'])
+        $menus = Menu::select([
+            'id',
+            'warung_id',
+            'category_id',
+            'name',
+            'description',
+            'price',
+            'image_path',
+            'is_available',
+            'rating_avg',
+            'sold_count',
+        ])
+            ->with([
+                'warung:id,canteen_id,name,slug,location,opening_hours,logo_path,estimated_minutes,rating_avg,review_count,is_open,status',
+                'category:id,name,slug,icon,sort_order',
+            ])
             ->where('is_available', true)
             ->whereHas('warung', fn ($q) => $q->where('status', 'approved'))
             ->orderByDesc('sold_count')
@@ -36,11 +51,16 @@ class MenuController extends Controller
 
     public function show(Menu $menu): JsonResponse
     {
-        $warung = Warung::find($menu->warung_id);
         abort_if(! $menu->is_available, 404);
-        abort_if(! $warung || $warung->status !== 'approved', 404);
 
-        $menu->load(['warung.canteen', 'category', 'addons']);
+        $menu->load([
+            'warung:id,canteen_id,name,slug,location,opening_hours,logo_path,estimated_minutes,rating_avg,review_count,is_open,status',
+            'warung.canteen:id,name,slug,location,description,is_active',
+            'category:id,name,slug,icon,sort_order',
+            'addons',
+        ]);
+
+        abort_if(! $menu->warung || $menu->warung->status !== 'approved', 404);
 
         return response()->json([
             'success' => true,

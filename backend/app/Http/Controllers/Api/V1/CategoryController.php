@@ -11,7 +11,10 @@ class CategoryController extends Controller
 {
     public function index(): JsonResponse
     {
-        $categories = Category::orderBy('sort_order')->orderBy('name')->get();
+        $categories = Category::select(['id', 'name', 'slug', 'icon', 'sort_order'])
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->get();
 
         return response()->json([
             'success' => true,

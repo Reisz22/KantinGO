@@ -11,7 +11,8 @@ class CanteenController extends Controller
 {
     public function index(): JsonResponse
     {
-        $canteens = Canteen::where('is_active', true)
+        $canteens = Canteen::select(['id', 'name', 'slug', 'location', 'description', 'is_active'])
+            ->where('is_active', true)
             ->withCount(['warungs as approved_warungs_count' => fn ($q) => $q->where('status', 'approved')])
             ->orderBy('name')
             ->get();

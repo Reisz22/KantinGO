@@ -238,4 +238,66 @@ class PublicApiTest extends TestCase
 
         $this->assertLessThanOrEqual(3, $queryCount, "N+1 terdeteksi: {$queryCount} query dijalankan.");
     }
+
+    public function test_public_catalog_endpoints_return_cdn_cache_headers(): void
+    {
+        $warung = $this->makeApprovedWarung();
+        Menu::factory()->create(['warung_id' => $warung->id, 'is_available' => true]);
+
+        foreach (['/api/v1/canteens', '/api/v1/categories', '/api/v1/warungs', '/api/v1/menus/popular', '/api/v1/search?q=test'] as $uri) {
+            $response = $this->getJson($uri);
+            $response->assertStatus(200);
+            $cacheControl = (string) $response->headers->get('Cache-Control');
+            $this->assertStringContainsString('public', $cacheControl, "Missing public Cache-Control on {$uri}");
+            $this->assertStringContainsString('s-maxage=60', $cacheControl, "Missing s-maxage=60 on {$uri}");
+            $this->assertStringContainsString('stale-while-revalidate=300', $cacheControl, "Missing stale-while-revalidate=300 on {$uri}");
+        }
+    }
+
+    public function test_home_endpoint_returns_combined_payload_for_guest_and_authenticated_user(): void
+    {
+        $warung = $this->makeApprovedWarung();
+        $category = Category::factory()->create(['name' => 'Makanan Berat', 'sort_order' => 1]);
+        Menu::factory()->create([
+            'warung_id' => $warung->id,
+            'category_id' => $category->id,
+            'is_available' => true,
+            'sold_count' => 50,
+        ]);
+
+        // Guest request: cached publicly with Vary: Authorization
+        $guestResponse = $this->getJson('/api/v1/home');
+        $guestResponse->assertStatus(200)
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.user', null)
+            ->assertJsonCount(1, 'data.popular_menus')
+            ->assertJsonCount(1, 'data.categories');
+        $this->assertStringContainsString('s-maxage=60', (string) $guestResponse->headers->get('Cache-Control'));
+
+        // Authenticated request: includes user summary + unread_notifications_count, never cached
+        $user = \App\Models\User::factory()->create(['name' => 'Athar', 'points' => 250]);
+        \App\Models\Notification::create([
+            'user_id' => $user->id,
+            'type' => 'order_ready',
+            'title' => 'Pesanan Siap',
+            'message' => 'Silakan ambil pesanan.',
+        ]);
+        \App\Models\Notification::create([
+            'user_id' => $user->id,
+            'type' => 'order_ready',
+            'title' => 'Sudah Dibaca',
+            'message' => 'Ok.',
+            'read_at' => now(),
+        ]);
+
+        $token = $user->createToken('test')->plainTextToken;
+        $authResponse = $this->withHeader('Authorization', 'Bearer '.$token)
+            ->getJson('/api/v1/home');
+
+        $authResponse->assertStatus(200)
+            ->assertJsonPath('data.user.name', 'Athar')
+            ->assertJsonPath('data.user.points', 250)
+            ->assertJsonPath('data.user.unread_notifications_count', 1);
+        $this->assertStringContainsString('no-store', (string) $authResponse->headers->get('Cache-Control'));
+    }
 }

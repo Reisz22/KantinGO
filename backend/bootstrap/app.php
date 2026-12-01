@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\EnsureApprovedPartner;
+use App\Http\Middleware\PublicCacheControl;
 use App\Http\Middleware\RoleMiddleware;
 use App\Http\Middleware\SecurityHeaders;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -30,6 +31,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'role' => RoleMiddleware::class,
             'approved.partner' => EnsureApprovedPartner::class,
+            'cache.public' => PublicCacheControl::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

@@ -21,7 +21,8 @@ use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
 {
-    private const DUMMY_HASH = '$argon2id$v=19$m=65536,t=4,p=1$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+    private const DUMMY_BCRYPT_HASH = '$2y$11$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+    private const DUMMY_ARGON2ID_HASH = '$argon2id$v=19$m=65536,t=4,p=1$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
 
     public function register(RegisterRequest $request): JsonResponse
     {
@@ -85,9 +86,12 @@ class AuthController extends Controller
         $user = User::where('email', $email)->first();
 
         if (! $user) {
-            Hash::check($validated['password'], self::DUMMY_HASH);
+            $dummyHash = config('hashing.driver') === 'argon2id'
+                ? self::DUMMY_ARGON2ID_HASH
+                : self::DUMMY_BCRYPT_HASH;
+            Hash::check($validated['password'], $dummyHash);
             RateLimiter::hit($lockoutKey, 900);
-            AuditLogger::log(null, 'auth.login_failed', User::class, 0, ['email' => $email], $request);
+            AuditLogger::logAfterResponse(null, 'auth.login_failed', User::class, 0, ['email' => $email], $request);
 
             return response()->json([
                 'success' => false,
@@ -97,7 +101,7 @@ class AuthController extends Controller
 
         if (! Hash::check($validated['password'], $user->password)) {
             RateLimiter::hit($lockoutKey, 900);
-            AuditLogger::log($user->id, 'auth.login_failed', User::class, $user->id, ['email' => $email], $request);
+            AuditLogger::logAfterResponse($user->id, 'auth.login_failed', User::class, $user->id, ['email' => $email], $request);
 
             return response()->json([
                 'success' => false,
@@ -112,7 +116,7 @@ class AuthController extends Controller
         $expiresAt = now()->addHours(12);
         $token = $user->createToken('auth_token', $this->abilitiesForRole($user->role), $expiresAt);
 
-        AuditLogger::log($user->id, 'auth.login', User::class, $user->id, ['role' => $user->role], $request);
+        AuditLogger::logAfterResponse($user->id, 'auth.login', User::class, $user->id, ['role' => $user->role], $request);
 
         return response()->json([
             'success' => true,
@@ -220,7 +224,7 @@ class AuthController extends Controller
         $expiresAt = now()->addHours(12);
         $token = $user->createToken('auth_token', $this->abilitiesForRole($user->role), $expiresAt);
 
-        AuditLogger::log($user->id, 'auth.password_updated', User::class, $user->id, [], $request);
+        AuditLogger::logAfterResponse($user->id, 'auth.password_updated', User::class, $user->id, [], $request);
 
         return response()->json([
             'success' => true,

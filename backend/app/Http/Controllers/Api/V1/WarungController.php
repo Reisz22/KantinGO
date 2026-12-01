@@ -23,7 +23,20 @@ class WarungController extends Controller
             : 'rating_avg';
         $sortDir = $request->input('sort_dir') === 'asc' ? 'asc' : 'desc';
 
-        $query = Warung::with('canteen')
+        $query = Warung::select([
+            'id',
+            'canteen_id',
+            'name',
+            'slug',
+            'location',
+            'opening_hours',
+            'logo_path',
+            'estimated_minutes',
+            'rating_avg',
+            'review_count',
+            'is_open',
+        ])
+            ->with('canteen:id,name,slug,location,description,is_active')
             ->where('status', 'approved')
             ->when($request->input('canteen_id'), fn ($q, $v) => $q->where('canteen_id', (int) $v))
             ->when($request->boolean('is_open'), fn ($q) => $q->where('is_open', true))
@@ -50,7 +63,23 @@ class WarungController extends Controller
     {
         abort_if($warung->status !== 'approved', 404);
 
-        $warung->load(['canteen', 'menus' => fn ($q) => $q->where('is_available', true)->with(['category', 'addons'])]);
+        $warung->load([
+            'canteen:id,name,slug,location,description,is_active',
+            'menus' => fn ($q) => $q->select([
+                'id',
+                'warung_id',
+                'category_id',
+                'name',
+                'description',
+                'price',
+                'image_path',
+                'is_available',
+                'rating_avg',
+                'sold_count',
+            ])
+                ->where('is_available', true)
+                ->with(['category:id,name,slug,icon,sort_order', 'addons']),
+        ]);
 
         return response()->json([
             'success' => true,
@@ -69,8 +98,20 @@ class WarungController extends Controller
         $sortDir = $request->input('sort_dir') === 'desc' ? 'desc' : 'asc';
 
         $menus = $warung->menus()
+            ->select([
+                'id',
+                'warung_id',
+                'category_id',
+                'name',
+                'description',
+                'price',
+                'image_path',
+                'is_available',
+                'rating_avg',
+                'sold_count',
+            ])
             ->where('is_available', true)
-            ->with(['category', 'addons'])
+            ->with(['category:id,name,slug,icon,sort_order', 'addons'])
             ->when($request->input('category_id'), fn ($q, $v) => $q->where('category_id', (int) $v))
             ->orderBy($sortBy, $sortDir)
             ->paginate($perPage)
@@ -95,6 +136,7 @@ class WarungController extends Controller
         $perPage = min((int) $request->input('per_page', 15), 50);
 
         $reviews = $warung->reviews()
+            ->select(['id', 'warung_id', 'user_id', 'rating', 'comment', 'created_at'])
             ->with('user:id,name,avatar_path')
             ->latest()
             ->paginate($perPage)

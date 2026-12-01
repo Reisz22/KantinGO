@@ -5,9 +5,12 @@ namespace App\Providers;
 use App\Contracts\PaymentGateway;
 use App\Services\Payment\SimulatorPaymentGateway;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Contracts\Validation\UncompromisedVerifier;
+use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Validation\NotPwnedVerifier;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -18,6 +21,10 @@ class AppServiceProvider extends ServiceProvider
                 'simulator' => new SimulatorPaymentGateway(),
                 default => new SimulatorPaymentGateway(),
             };
+        });
+
+        $this->app->bind(UncompromisedVerifier::class, function ($app) {
+            return new NotPwnedVerifier($app->make(HttpFactory::class), 1);
         });
     }
 

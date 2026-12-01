@@ -21,7 +21,17 @@ class SecurityHeaders
             $response->headers->set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains; preload');
         }
 
-        if ($request->is('api/v1/auth', 'api/v1/auth/*', 'api/auth', 'api/auth/*')) {
+        if ($request->is(
+            'api/v1/auth', 'api/v1/auth/*', 'api/auth', 'api/auth/*',
+            'api/v1/me', 'api/v1/me/*',
+            'api/v1/orders', 'api/v1/orders/*',
+            'api/v1/payments', 'api/v1/payments/*',
+            'api/v1/vouchers', 'api/v1/vouchers/*',
+            'api/v1/notifications', 'api/v1/notifications/*',
+            'api/v1/reviews', 'api/v1/reviews/*',
+            'api/v1/partner', 'api/v1/partner/*',
+            'api/v1/admin', 'api/v1/admin/*'
+        )) {
             $response->headers->set('Cache-Control', 'no-store');
         }
 
