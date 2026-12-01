@@ -32,35 +32,41 @@ class OrderController extends Controller
 {
     public function index(OrderIndexRequest $request): JsonResponse
     {
-        $query = Order::with(['warung', 'items', 'payment'])
-            ->where('user_id', $request->user()->id)
-            ->latest();
+        return $this->executeSafely('order.index', function () use ($request) {
+            $query = Order::with(['warung', 'items', 'payment'])
+                ->where('user_id', $request->user()->id)
+                ->latest();
 
-        if ($request->filled('status')) {
-            $query->where('status', $request->string('status')->toString());
-        }
+            if ($request->filled('status')) {
+                $query->where('status', $request->string('status')->toString());
+            }
 
-        $perPage = min((int) $request->input('per_page', 15), 50);
-        $orders = $query->paginate($perPage);
+            $perPage = min((int) $request->input('per_page', 15), 50);
+            $orders = $query->paginate($perPage);
 
-        return response()->json([
-            'success' => true,
-            'message' => 'Daftar pesanan berhasil diambil.',
-            'data' => OrderResource::collection($orders->items()),
-            'meta' => [
-                'current_page' => $orders->currentPage(),
-                'last_page' => $orders->lastPage(),
-                'per_page' => $orders->perPage(),
-                'total' => $orders->total(),
-            ],
+            return response()->json([
+                'success' => true,
+                'message' => 'Daftar pesanan berhasil diambil.',
+                'data' => OrderResource::collection($orders->items()),
+                'meta' => [
+                    'current_page' => $orders->currentPage(),
+                    'last_page' => $orders->lastPage(),
+                    'per_page' => $orders->perPage(),
+                    'total' => $orders->total(),
+                ],
+            ]);
+        }, [
+            'user_id' => $request->user()?->id,
         ]);
     }
 
     public function store(StoreOrderRequest $request): JsonResponse
     {
         $user = $request->user();
-        $validated = $request->validated();
-        $idempotencyKey = trim((string) $request->header('Idempotency-Key', ''));
+
+        return $this->executeSafely('order.store', function () use ($request, $user) {
+            $validated = $request->validated();
+            $idempotencyKey = trim((string) $request->header('Idempotency-Key', ''));
 
         if (strlen($idempotencyKey) > 100) {
             throw ValidationException::withMessages([
@@ -291,74 +297,87 @@ class OrderController extends Controller
             'message' => 'Pesanan berhasil dibuat.',
             'data' => new OrderResource($order),
         ], 201);
+        }, [
+            'user_id' => $user?->id,
+        ]);
     }
 
-    public function show(Order $order): JsonResponse
+    public function show(Request $request, Order $order): JsonResponse
     {
         Gate::authorize('view', $order);
 
-        return response()->json([
-            'success' => true,
-            'message' => 'Detail pesanan berhasil diambil.',
-            'data' => new OrderResource($order->load(['warung', 'items', 'payment'])),
+        return $this->executeSafely('order.show', function () use ($order) {
+            return response()->json([
+                'success' => true,
+                'message' => 'Detail pesanan berhasil diambil.',
+                'data' => new OrderResource($order->load(['warung', 'items', 'payment'])),
+            ]);
+        }, [
+            'order_id' => $order->id,
+            'user_id' => $request->user()?->id,
         ]);
     }
 
-    public function cancel(Order $order, WalletService $walletService): JsonResponse
+    public function cancel(Request $request, Order $order, WalletService $walletService): JsonResponse
     {
         Gate::authorize('cancel', $order);
 
-        $updatedOrder = DB::transaction(function () use ($order, $walletService) {
-            $lockedOrder = Order::where('id', $order->id)->lockForUpdate()->firstOrFail();
+        return $this->executeSafely('order.cancel', function () use ($request, $order, $walletService) {
+            $updatedOrder = DB::transaction(function () use ($order, $walletService) {
+                $lockedOrder = Order::where('id', $order->id)->lockForUpdate()->firstOrFail();
 
-            if (! in_array($lockedOrder->status, [
-                Order::STATUS_MENUNGGU_PEMBAYARAN,
-                Order::STATUS_DIPROSES,
-            ], true)) {
-                return null;
-            }
-
-            $previousStatus = $lockedOrder->status;
-            $lockedOrder->status = Order::STATUS_DIBATALKAN;
-            $lockedOrder->cancelled_at = now();
-            $lockedOrder->save();
-
-            $lockedOrder->payments()
-                ->where('status', Payment::STATUS_PENDING)
-                ->update(['status' => Payment::STATUS_EXPIRED]);
-
-            if ($previousStatus === Order::STATUS_DIPROSES) {
-                $paidPayment = Payment::where('order_id', $lockedOrder->id)
-                    ->where('status', Payment::STATUS_PAID)
-                    ->lockForUpdate()
-                    ->first();
-
-                if ($paidPayment) {
-                    $walletService->refundOnOrderCancelled($lockedOrder, $paidPayment);
+                if (! in_array($lockedOrder->status, [
+                    Order::STATUS_MENUNGGU_PEMBAYARAN,
+                    Order::STATUS_DIPROSES,
+                ], true)) {
+                    return null;
                 }
+
+                $previousStatus = $lockedOrder->status;
+                $lockedOrder->status = Order::STATUS_DIBATALKAN;
+                $lockedOrder->cancelled_at = now();
+                $lockedOrder->save();
+
+                $lockedOrder->payments()
+                    ->where('status', Payment::STATUS_PENDING)
+                    ->update(['status' => Payment::STATUS_EXPIRED]);
+
+                if ($previousStatus === Order::STATUS_DIPROSES) {
+                    $paidPayment = Payment::where('order_id', $lockedOrder->id)
+                        ->where('status', Payment::STATUS_PAID)
+                        ->lockForUpdate()
+                        ->first();
+
+                    if ($paidPayment) {
+                        $walletService->refundOnOrderCancelled($lockedOrder, $paidPayment);
+                    }
+                }
+
+                OrderStatusChanged::dispatch($lockedOrder);
+
+                return $lockedOrder->load(['warung', 'items', 'payment']);
+            });
+
+            if (! $updatedOrder) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Pesanan tidak dapat dibatalkan pada status saat ini.',
+                ], 422);
             }
 
-            OrderStatusChanged::dispatch($lockedOrder);
+            AuditLogger::log($request->user()?->id, 'order.cancelled', Order::class, $updatedOrder->id, [
+                'order_code' => $updatedOrder->order_code,
+                'status' => $updatedOrder->status,
+            ]);
 
-            return $lockedOrder->load(['warung', 'items', 'payment']);
-        });
-
-        if (! $updatedOrder) {
             return response()->json([
-                'success' => false,
-                'message' => 'Pesanan tidak dapat dibatalkan pada status saat ini.',
-            ], 422);
-        }
-
-        AuditLogger::log(request()->user()?->id, 'order.cancelled', Order::class, $updatedOrder->id, [
-            'order_code' => $updatedOrder->order_code,
-            'status' => $updatedOrder->status,
-        ]);
-
-        return response()->json([
-            'success' => true,
-            'message' => 'Pesanan berhasil dibatalkan.',
-            'data' => new OrderResource($updatedOrder),
+                'success' => true,
+                'message' => 'Pesanan berhasil dibatalkan.',
+                'data' => new OrderResource($updatedOrder),
+            ]);
+        }, [
+            'order_id' => $order->id,
+            'user_id' => $request->user()?->id,
         ]);
     }
 
@@ -366,80 +385,90 @@ class OrderController extends Controller
     {
         Gate::authorize('updateStatus', $order);
 
-        $targetStatus = $request->validated('status');
+        return $this->executeSafely('order.updateStatus', function () use ($request, $order) {
+            $targetStatus = $request->validated('status');
 
-        $updatedOrder = DB::transaction(function () use ($order, $targetStatus) {
-            $lockedOrder = Order::where('id', $order->id)->lockForUpdate()->firstOrFail();
+            $updatedOrder = DB::transaction(function () use ($order, $targetStatus) {
+                $lockedOrder = Order::where('id', $order->id)->lockForUpdate()->firstOrFail();
 
-            if ($lockedOrder->status !== Order::STATUS_DIPROSES || $targetStatus !== Order::STATUS_SIAP) {
-                return null;
+                if ($lockedOrder->status !== Order::STATUS_DIPROSES || $targetStatus !== Order::STATUS_SIAP) {
+                    return null;
+                }
+
+                $lockedOrder->status = Order::STATUS_SIAP;
+                $lockedOrder->save();
+
+                OrderStatusChanged::dispatch($lockedOrder);
+
+                return $lockedOrder->load(['warung', 'items', 'payment']);
+            });
+
+            if (! $updatedOrder) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Transisi status pesanan tidak diizinkan.',
+                ], 422);
             }
 
-            $lockedOrder->status = Order::STATUS_SIAP;
-            $lockedOrder->save();
+            AuditLogger::log($request->user()?->id, 'order.status_updated', Order::class, $updatedOrder->id, [
+                'order_code' => $updatedOrder->order_code,
+                'status' => $updatedOrder->status,
+            ], $request);
 
-            OrderStatusChanged::dispatch($lockedOrder);
-
-            return $lockedOrder->load(['warung', 'items', 'payment']);
-        });
-
-        if (! $updatedOrder) {
             return response()->json([
-                'success' => false,
-                'message' => 'Transisi status pesanan tidak diizinkan.',
-            ], 422);
-        }
-
-        AuditLogger::log($request->user()?->id, 'order.status_updated', Order::class, $updatedOrder->id, [
-            'order_code' => $updatedOrder->order_code,
-            'status' => $updatedOrder->status,
-        ], $request);
-
-        return response()->json([
-            'success' => true,
-            'message' => 'Status pesanan berhasil diperbarui.',
-            'data' => new OrderResource($updatedOrder),
+                'success' => true,
+                'message' => 'Status pesanan berhasil diperbarui.',
+                'data' => new OrderResource($updatedOrder),
+            ]);
+        }, [
+            'order_id' => $order->id,
+            'user_id' => $request->user()?->id,
         ]);
     }
 
-    public function confirmPickup(Order $order, WalletService $walletService): JsonResponse
+    public function confirmPickup(Request $request, Order $order, WalletService $walletService): JsonResponse
     {
         Gate::authorize('confirmPickup', $order);
 
-        $updatedOrder = DB::transaction(function () use ($order, $walletService) {
-            $lockedOrder = Order::where('id', $order->id)->lockForUpdate()->firstOrFail();
+        return $this->executeSafely('order.confirmPickup', function () use ($request, $order, $walletService) {
+            $updatedOrder = DB::transaction(function () use ($order, $walletService) {
+                $lockedOrder = Order::where('id', $order->id)->lockForUpdate()->firstOrFail();
 
-            if ($lockedOrder->status !== Order::STATUS_SIAP) {
-                return null;
+                if ($lockedOrder->status !== Order::STATUS_SIAP) {
+                    return null;
+                }
+
+                $lockedOrder->status = Order::STATUS_SELESAI;
+                $lockedOrder->completed_at = now();
+                $lockedOrder->save();
+
+                $walletService->releaseOnOrderCompleted($lockedOrder);
+                OrderCompleted::dispatch($lockedOrder);
+                OrderStatusChanged::dispatch($lockedOrder);
+
+                return $lockedOrder->load(['warung', 'items', 'payment']);
+            });
+
+            if (! $updatedOrder) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Pesanan belum siap diambil atau sudah selesai.',
+                ], 422);
             }
 
-            $lockedOrder->status = Order::STATUS_SELESAI;
-            $lockedOrder->completed_at = now();
-            $lockedOrder->save();
+            AuditLogger::log($request->user()?->id, 'order.completed', Order::class, $updatedOrder->id, [
+                'order_code' => $updatedOrder->order_code,
+                'status' => $updatedOrder->status,
+            ]);
 
-            $walletService->releaseOnOrderCompleted($lockedOrder);
-            OrderCompleted::dispatch($lockedOrder);
-            OrderStatusChanged::dispatch($lockedOrder);
-
-            return $lockedOrder->load(['warung', 'items', 'payment']);
-        });
-
-        if (! $updatedOrder) {
             return response()->json([
-                'success' => false,
-                'message' => 'Pesanan belum siap diambil atau sudah selesai.',
-            ], 422);
-        }
-
-        AuditLogger::log(request()->user()?->id, 'order.completed', Order::class, $updatedOrder->id, [
-            'order_code' => $updatedOrder->order_code,
-            'status' => $updatedOrder->status,
-        ]);
-
-        return response()->json([
-            'success' => true,
-            'message' => 'Pesanan berhasil dikonfirmasi selesai.',
-            'data' => new OrderResource($updatedOrder),
+                'success' => true,
+                'message' => 'Pesanan berhasil dikonfirmasi selesai.',
+                'data' => new OrderResource($updatedOrder),
+            ]);
+        }, [
+            'order_id' => $order->id,
+            'user_id' => $request->user()?->id,
         ]);
     }
 

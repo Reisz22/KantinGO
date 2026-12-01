@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Contracts\PaymentGateway;
 use App\Events\PaymentPaid;
 use App\Models\Canteen;
 use App\Models\Category;
@@ -12,8 +13,10 @@ use App\Models\Payment;
 use App\Models\User;
 use App\Models\Voucher;
 use App\Models\Warung;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Log;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -421,5 +424,132 @@ class OrderAndPaymentTest extends TestCase
             ->assertStatus(200)
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.status', 'diproses');
+    }
+
+    public function test_get_payment_before_pay_returns_404_and_is_owner_only(): void
+    {
+        $customer = User::factory()->create();
+        $otherCustomer = User::factory()->create();
+        $admin = User::factory()->admin()->create();
+        $warung = $this->createApprovedWarung();
+
+        $order = Order::factory()->create([
+            'user_id' => $customer->id,
+            'warung_id' => $warung->id,
+            'total' => 25000,
+            'status' => 'menunggu_pembayaran',
+        ]);
+
+        Sanctum::actingAs($customer);
+        $this->getJson("/api/v1/orders/{$order->id}/payment")
+            ->assertStatus(404)
+            ->assertJson([
+                'success' => false,
+                'message' => 'Pembayaran belum ditemukan untuk pesanan ini.',
+            ]);
+
+        Sanctum::actingAs($otherCustomer);
+        $this->getJson("/api/v1/orders/{$order->id}/payment")->assertStatus(403);
+
+        Sanctum::actingAs($warung->owner);
+        $this->getJson("/api/v1/orders/{$order->id}/payment")->assertStatus(403);
+
+        Sanctum::actingAs($admin);
+        $this->getJson("/api/v1/orders/{$order->id}/payment")->assertStatus(403);
+    }
+
+    public function test_parallel_pay_calls_produce_single_payment_and_both_succeed(): void
+    {
+        $customer = User::factory()->create();
+        $warung = $this->createApprovedWarung();
+        $order = Order::factory()->create([
+            'user_id' => $customer->id,
+            'warung_id' => $warung->id,
+            'total' => 30000,
+            'status' => 'menunggu_pembayaran',
+        ]);
+
+        Sanctum::actingAs($customer);
+
+        $resp1 = $this->postJson("/api/v1/orders/{$order->id}/pay");
+        $resp1->assertStatus(201)
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.status', 'pending');
+
+        $resp2 = $this->postJson("/api/v1/orders/{$order->id}/pay");
+        $resp2->assertStatus(200)
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.code', $resp1->json('data.code'))
+            ->assertJsonPath('data.id', $resp1->json('data.id'));
+
+        $this->assertSame(1, Payment::where('order_id', $order->id)->count());
+
+        $caughtUnique = false;
+        try {
+            Payment::create([
+                'order_id' => $order->id,
+                'code' => bin2hex(random_bytes(20)),
+                'method' => 'qris',
+                'amount' => $order->total,
+                'status' => Payment::STATUS_PENDING,
+                'qris_payload' => 'http://localhost:5173/simulasi-bayar/dup',
+                'expires_at' => now()->addMinutes(15),
+            ]);
+        } catch (QueryException) {
+            $caughtUnique = true;
+        }
+        $this->assertTrue($caughtUnique, 'Expected DB unique constraint to reject duplicate pending payment.');
+
+        // Once the existing pending payment expires, a new pending payment can be created.
+        Payment::where('order_id', $order->id)->update([
+            'status' => Payment::STATUS_EXPIRED,
+            'expires_at' => now()->subMinute(),
+        ]);
+
+        $resp3 = $this->postJson("/api/v1/orders/{$order->id}/pay");
+        $resp3->assertStatus(201)
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.status', 'pending');
+        $this->assertNotSame($resp1->json('data.code'), $resp3->json('data.code'));
+        $this->assertSame(1, Payment::where('order_id', $order->id)->where('status', Payment::STATUS_PENDING)->count());
+    }
+
+    public function test_unexpected_exception_in_payment_is_logged_with_context_and_returns_generic_500(): void
+    {
+        $customer = User::factory()->create();
+        $warung = $this->createApprovedWarung();
+        $order = Order::factory()->create([
+            'user_id' => $customer->id,
+            'warung_id' => $warung->id,
+            'total' => 15000,
+            'status' => 'menunggu_pembayaran',
+        ]);
+
+        $this->app->bind(PaymentGateway::class, function () {
+            return new class implements PaymentGateway
+            {
+                public function createPayment(Order $order): Payment
+                {
+                    throw new \RuntimeException('Sensitive gateway secret=sk_live_123');
+                }
+            };
+        });
+
+        Log::shouldReceive('error')
+            ->once()
+            ->withArgs(function (string $message, array $context) use ($order, $customer) {
+                return str_contains($message, 'payment.pay')
+                    && $context['order_id'] === $order->id
+                    && $context['user_id'] === $customer->id;
+            });
+
+        Sanctum::actingAs($customer);
+
+        $response = $this->postJson("/api/v1/orders/{$order->id}/pay");
+        $response->assertStatus(500)
+            ->assertExactJson([
+                'success' => false,
+                'message' => 'Terjadi kesalahan pada server.',
+            ]);
     }
 }
