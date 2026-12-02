@@ -38,12 +38,19 @@ export function getDefaultHomeForUser(user?: AuthUser | null): string {
 export class ApiError extends Error {
   status: number;
   errors?: Record<string, string[]>;
+  code?: string;
 
-  constructor(message: string, status: number, errors?: Record<string, string[]>) {
+  constructor(
+    message: string,
+    status: number,
+    errors?: Record<string, string[]>,
+    code?: string
+  ) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.errors = errors;
+    this.code = code;
   }
 }
 
@@ -58,11 +65,17 @@ export function isMockMode(): boolean {
 
 export function getToken(): string | null {
   if (typeof window === "undefined") return null;
-  return localStorage.getItem(TOKEN_KEY);
+  const token = localStorage.getItem(TOKEN_KEY);
+  if (!token || token === "undefined" || token === "null") {
+    localStorage.removeItem(TOKEN_KEY);
+    return null;
+  }
+  return token;
 }
 
 export function setToken(token: string): void {
   if (typeof window === "undefined") return;
+  if (!token || token === "undefined" || token === "null") return;
   localStorage.setItem(TOKEN_KEY, token);
 }
 
@@ -207,7 +220,9 @@ export async function apiFetch<T = any>(path: string, options: ApiFetchOptions =
   if (!response.ok) {
     throw new ApiError(
       payload?.message || "Terjadi kesalahan pada server.",
-      response.status
+      response.status,
+      payload?.errors,
+      payload?.code
     );
   }
 

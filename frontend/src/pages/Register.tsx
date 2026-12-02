@@ -146,9 +146,10 @@ export default function Register() {
 
     setLoading(true);
     try {
+      const trimmedEmail = email.trim();
       const res = await authApi.register({
         name: name.trim(),
-        email: email.trim(),
+        email: trimmedEmail,
         phone: phone.trim() || undefined,
         password,
         password_confirmation: passwordConfirmation,
@@ -156,6 +157,18 @@ export default function Register() {
         warung_name: role === "partner" ? warungName.trim() : undefined,
         canteen_id: role === "partner" && canteenId ? Number(canteenId) : undefined,
       });
+
+      if (res.requires_email_verification || !res.token || !res.user) {
+        navigate("/verifikasi-email", {
+          replace: true,
+          state: {
+            email: trimmedEmail,
+            maskedEmail: res.email,
+            otpSent: res.otp_sent !== false,
+          },
+        });
+        return;
+      }
 
       await refreshUser();
       navigate(getDefaultHomeForUser(res.user), { replace: true });

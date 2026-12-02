@@ -16,6 +16,7 @@ import Home from "./pages/Home";
 import SplashScreen from "./pages/SplashScreen";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
+import VerifyEmail from "./pages/VerifyEmail";
 import Voucher from "./pages/Voucher";
 import VoucherSaya from "./pages/VoucherSaya";
 import Cart from "./pages/Cart";
@@ -97,6 +98,14 @@ createRoot(document.getElementById("root")!).render(
                       element={
                         <GuestOnly>
                           <Register />
+                        </GuestOnly>
+                      }
+                    />
+                    <Route
+                      path="/verifikasi-email"
+                      element={
+                        <GuestOnly>
+                          <VerifyEmail />
                         </GuestOnly>
                       }
                     />

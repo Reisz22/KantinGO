@@ -859,15 +859,48 @@ export const authApi = {
     const res = await apiFetch<{
       success: boolean;
       message: string;
-      data: { user: AuthUser; token: string; expires_at: string };
+      data: {
+        email?: string;
+        requires_email_verification?: boolean;
+        otp_sent?: boolean;
+        user?: AuthUser;
+        token?: string;
+        expires_at?: string;
+      };
     }>("/auth/register", {
       method: "POST",
       skipAuthRedirect: true,
       body: JSON.stringify(payload),
     });
+    if (!res.data?.requires_email_verification && res.data?.token && res.data?.user) {
+      setToken(res.data.token);
+      setAuthUser(res.data.user);
+    }
+    return res.data;
+  },
+  async verifyEmail(email: string, code: string) {
+    const res = await apiFetch<{
+      success: boolean;
+      message: string;
+      data: { user: AuthUser; token: string; expires_at: string };
+    }>("/auth/verify-email", {
+      method: "POST",
+      skipAuthRedirect: true,
+      body: JSON.stringify({ email, code }),
+    });
     setToken(res.data.token);
     setAuthUser(res.data.user);
     return res.data;
+  },
+  async resendOtp(email: string) {
+    return apiFetch<{
+      success: boolean;
+      message: string;
+    }>("/auth/resend-otp", {
+      method: "POST",
+      skipAuthRedirect: true,
+      body: JSON.stringify({ email }),
+    });
   },
   async me() {
     const res = await apiFetch<{ data: { user: AuthUser } }>("/auth/me");

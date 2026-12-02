@@ -82,6 +82,16 @@ export default function Login() {
       navigate(safeRedirect, { replace: true });
     } catch (err: unknown) {
       if (err instanceof ApiError) {
+        if (err.status === 403 && err.code === "email_unverified") {
+          navigate("/verifikasi-email", {
+            state: {
+              email: trimmedEmail,
+              fromUnverifiedLogin: true,
+              otpSent: false,
+            },
+          });
+          return;
+        }
         if (err.status === 401) {
           setError("Email atau kata sandi salah.");
         } else if (err.status === 429) {
