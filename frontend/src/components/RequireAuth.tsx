@@ -20,12 +20,13 @@ export default function RequireAuth({
 }: RequireAuthProps) {
   const location = useLocation();
 
-  if (!isAuthenticated()) {
+  const authUser = getAuthUser();
+
+  if (!isAuthenticated() || !authUser) {
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
-  const authUser = getAuthUser();
-  const currentRole = authUser?.role ?? getRole();
+  const currentRole = authUser.role ?? getRole();
 
   if (role) {
     const allowed = Array.isArray(role) ? role : [role];
@@ -46,7 +47,7 @@ export default function RequireAuth({
 }
 
 export function GuestOnly({ children }: { children: React.ReactNode }) {
-  if (isAuthenticated()) {
+  if (isAuthenticated() && getAuthUser()) {
     return <Navigate to={getDefaultHomeForUser()} replace />;
   }
 

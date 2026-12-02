@@ -13,6 +13,7 @@ import {
   getDefaultHomeForUser,
   isMockMode,
   loginDummy,
+  triggerSplash,
 } from "../lib/auth";
 import { authApi } from "../lib/api";
 import { useUser } from "../lib/user";
@@ -28,7 +29,7 @@ export default function Login() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-  const [adminNotice, setAdminNotice] = useState(false);
+  const [adminNotice] = useState(false);
 
   const fromPath = (location.state as { from?: { pathname?: string } } | null)
     ?.from?.pathname;
@@ -40,6 +41,7 @@ export default function Login() {
 
     if (isMockMode()) {
       loginDummy();
+      triggerSplash();
       navigate(fromPath || "/", { replace: true });
       return;
     }
@@ -58,11 +60,13 @@ export default function Login() {
       const res = await authApi.login(trimmedEmail, password);
       await refreshUser();
       if (res.user.role === "admin") {
-        setAdminNotice(true);
+        triggerSplash();
+        navigate("/admin", { replace: true });
         return;
       }
 
       if (res.user.role === "warung_owner") {
+        triggerSplash();
         navigate(getDefaultHomeForUser(res.user), { replace: true });
         return;
       }
@@ -74,6 +78,7 @@ export default function Login() {
         !fromPath.startsWith("/mitra")
           ? fromPath
           : "/";
+      triggerSplash();
       navigate(safeRedirect, { replace: true });
     } catch (err: unknown) {
       if (err instanceof ApiError) {

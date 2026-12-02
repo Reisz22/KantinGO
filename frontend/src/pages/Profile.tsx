@@ -18,20 +18,17 @@ import {
   User as UserIcon,
 } from "lucide-react";
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { useCart } from "../lib/cart";
+import { Link } from "react-router-dom";
 import { useOrders } from "../lib/orders";
 import { useUser } from "../lib/user";
-import { useVoucher } from "../context/VoucherContext";
 import { useNotifications } from "../lib/notifications";
+import { useLogout } from "../lib/useLogout";
 
 export default function Profile() {
-  const navigate = useNavigate();
-  const { user, settings, updateSettings, logout } = useUser();
-  const { clearCart } = useCart();
-  const { orders, clearOrders } = useOrders();
-  const { clearVouchers } = useVoucher();
-  const { unreadCount, clearAll: clearNotifications } = useNotifications();
+  const { user, settings, updateSettings } = useUser();
+  const { orders } = useOrders();
+  const { unreadCount } = useNotifications();
+  const performLogout = useLogout();
 
   const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
 
@@ -45,12 +42,7 @@ export default function Profile() {
   // Handler konfirmasi logout
   const handleConfirmLogout = () => {
     setIsLogoutModalOpen(false);
-    logout();
-    clearCart();
-    clearOrders();
-    clearVouchers();
-    clearNotifications();
-    navigate("/login", { replace: true });
+    performLogout();
   };
 
   return (

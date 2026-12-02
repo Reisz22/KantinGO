@@ -1,12 +1,11 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLogout } from "../lib/useLogout";
 import { Clock, LogOut, Store, CheckCircle2, XCircle } from "lucide-react";
 import { authApi, partnerApi } from "../lib/api";
 import { getAuthUser, type AuthUser } from "../lib/auth";
 import { formatRupiah } from "../lib/format";
 
 export default function MitraDashboard() {
-  const navigate = useNavigate();
   const [user, setUser] = useState<AuthUser | null>(() => getAuthUser());
   const [stats, setStats] = useState<{
     orders_today: number;
@@ -37,10 +36,7 @@ export default function MitraDashboard() {
     loadData();
   }, []);
 
-  const handleLogout = async () => {
-    await authApi.logout();
-    navigate("/login", { replace: true });
-  };
+  const handleLogout = useLogout();
 
   const handleReady = async (orderId: number) => {
     try {

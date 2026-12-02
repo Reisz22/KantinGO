@@ -5,6 +5,7 @@ import type { AppNotification } from "./notifications/types";
 import {
   apiFetch,
   getApiBaseUrl,
+  getToken,
   isAuthenticated,
   isMockMode,
   logout as clearAuthStorage,
@@ -898,12 +899,20 @@ export const authApi = {
     return res;
   },
   async logout() {
+    const token = getToken();
+    const shouldCallApi = !isMockMode() && Boolean(token);
+    clearAuthStorage();
+    if (!shouldCallApi || !token) return;
     try {
-      if (!isMockMode() && isAuthenticated()) {
-        await apiFetch("/auth/logout", { method: "POST", skipAuthRedirect: true });
-      }
-    } finally {
-      clearAuthStorage();
+      await apiFetch("/auth/logout", {
+        method: "POST",
+        skipAuthRedirect: true,
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+    } catch {
+      // Abaikan error jaringan saat logout
     }
   },
 };
@@ -1168,6 +1177,48 @@ export const partnerApi = {
       `/partner/withdrawals?page=${page}&per_page=10`
     );
     return { items: res.data || [], meta: res.meta };
+  },
+};
+
+export interface AdminPartnerApplication {
+  id: number;
+  name: string;
+  slug: string;
+  status: "pending" | "approved" | "rejected" | "suspended";
+  rejection_reason?: string | null;
+  created_at?: string;
+  canteen?: { id: number; name: string } | null;
+  owner?: { id: number; name: string; email?: string; phone?: string | null } | null;
+}
+
+export interface AdminWalletSummary {
+  platform_balance?: number;
+  total_payouts?: number;
+  total_disbursed?: number;
+  [key: string]: unknown;
+}
+
+export const adminApi = {
+  async getPartnerApplications(status?: "pending" | "approved" | "rejected"): Promise<AdminPartnerApplication[]> {
+    const query = status ? `?status=${encodeURIComponent(status)}` : "";
+    const res = await apiFetch<{ success: boolean; data: AdminPartnerApplication[] | { data: AdminPartnerApplication[] } }>(
+      `/admin/partner-applications${query}`
+    );
+    const raw = res?.data;
+    return Array.isArray(raw) ? raw : Array.isArray(raw?.data) ? raw.data : [];
+  },
+  async approvePartner(warungId: number): Promise<void> {
+    await apiFetch(`/admin/partner-applications/${warungId}/approve`, { method: "POST" });
+  },
+  async rejectPartner(warungId: number, reason: string): Promise<void> {
+    await apiFetch(`/admin/partner-applications/${warungId}/reject`, {
+      method: "POST",
+      body: JSON.stringify({ reason }),
+    });
+  },
+  async getWalletSummary(): Promise<AdminWalletSummary> {
+    const res = await apiFetch<{ success: boolean; data: AdminWalletSummary }>("/admin/wallet/summary");
+    return res?.data ?? {};
   },
 };
 

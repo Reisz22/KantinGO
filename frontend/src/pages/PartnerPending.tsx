@@ -10,23 +10,13 @@ import {
 } from "lucide-react";
 import { authApi } from "../lib/api";
 import { getAuthUser, type AuthUser } from "../lib/auth";
-import { useCart } from "../lib/cart";
-import { useOrders } from "../lib/orders";
-import { useUser } from "../lib/user";
-import { useVoucher } from "../context/VoucherContext";
-import { useNotifications } from "../lib/notifications";
+import { useLogout } from "../lib/useLogout";
 
 export default function PartnerPending() {
   const navigate = useNavigate();
   const [user, setUser] = useState<AuthUser | null>(() => getAuthUser());
   const [checking, setChecking] = useState(false);
   const [statusMessage, setStatusMessage] = useState("");
-
-  const { clearCart } = useCart();
-  const { clearOrders } = useOrders();
-  const { logout } = useUser();
-  const { clearVouchers } = useVoucher();
-  const { clearAll: clearNotifications } = useNotifications();
 
   const warungStatus = user?.warung?.status || "pending";
 
@@ -48,14 +38,7 @@ export default function PartnerPending() {
     }
   };
 
-  const handleLogout = () => {
-    logout();
-    clearCart();
-    clearOrders();
-    clearVouchers();
-    clearNotifications();
-    navigate("/login", { replace: true });
-  };
+  const handleLogout = useLogout();
 
   const isRejected = warungStatus === "rejected";
   const isSuspended = warungStatus === "suspended";

@@ -26,6 +26,9 @@ export interface AuthUser {
 export function getDefaultHomeForUser(user?: AuthUser | null): string {
   const resolvedUser = user ?? getAuthUser();
   const role = resolvedUser?.role ?? getRole();
+  if (role === "admin") {
+    return "/admin";
+  }
   if (role === "warung_owner") {
     return resolvedUser?.warung?.status === "approved" ? "/mitra" : "/mitra/menunggu";
   }
@@ -109,6 +112,16 @@ export function loginDummy(): void {
   setRole("customer");
 }
 
+export function triggerSplash(): void {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent("kantingo:show-splash"));
+}
+
+export function triggerUnauthorized(): void {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent("kantingo:unauthorized"));
+}
+
 export function logout(): void {
   if (typeof window === "undefined") return;
   localStorage.removeItem(TOKEN_KEY);
@@ -163,7 +176,7 @@ export async function apiFetch<T = any>(path: string, options: ApiFetchOptions =
     if (!skipAuthRedirect && typeof window !== "undefined") {
       const currentPath = window.location.pathname;
       if (currentPath !== "/login" && !currentPath.startsWith("/simulasi-bayar")) {
-        window.location.href = "/login";
+        triggerUnauthorized();
       }
     }
     throw new ApiError(

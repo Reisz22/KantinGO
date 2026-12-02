@@ -314,4 +314,97 @@ class AuthTest extends TestCase
             ->getJson('/_test/admin-only')
             ->assertStatus(403);
     }
+
+    public function test_warung_owner_with_approved_warung_can_login(): void
+    {
+        $canteen = Canteen::factory()->create();
+        $owner = User::factory()->warungOwner()->create([
+            'email' => 'approved.mitra@example.com',
+            'password' => Hash::make('KantinGO2026!'),
+        ]);
+        Warung::factory()->create([
+            'owner_id' => $owner->id,
+            'canteen_id' => $canteen->id,
+            'status' => 'approved',
+        ]);
+
+        $response = $this->postJson('/api/v1/auth/login', [
+            'email' => 'approved.mitra@example.com',
+            'password' => 'KantinGO2026!',
+        ]);
+
+        $response->assertStatus(200)
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.user.role', 'warung_owner')
+            ->assertJsonPath('data.user.warung.status', 'approved')
+            ->assertJsonStructure(['data' => ['user' => ['warung'], 'token', 'expires_at']]);
+    }
+
+    public function test_warung_owner_with_pending_or_rejected_warung_can_login(): void
+    {
+        $canteen = Canteen::factory()->create();
+
+        $pendingOwner = User::factory()->warungOwner()->create([
+            'email' => 'pending.mitra@example.com',
+            'password' => Hash::make('KantinGO2026!'),
+        ]);
+        Warung::factory()->create([
+            'owner_id' => $pendingOwner->id,
+            'canteen_id' => $canteen->id,
+            'status' => 'pending',
+        ]);
+
+        $this->postJson('/api/v1/auth/login', [
+            'email' => 'pending.mitra@example.com',
+            'password' => 'KantinGO2026!',
+        ])
+            ->assertStatus(200)
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.user.role', 'warung_owner')
+            ->assertJsonPath('data.user.warung.status', 'pending');
+
+        $rejectedOwner = User::factory()->warungOwner()->create([
+            'email' => 'rejected.mitra@example.com',
+            'password' => Hash::make('KantinGO2026!'),
+        ]);
+        Warung::factory()->create([
+            'owner_id' => $rejectedOwner->id,
+            'canteen_id' => $canteen->id,
+            'status' => 'rejected',
+        ]);
+
+        $this->postJson('/api/v1/auth/login', [
+            'email' => 'rejected.mitra@example.com',
+            'password' => 'KantinGO2026!',
+        ])
+            ->assertStatus(200)
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.user.role', 'warung_owner')
+            ->assertJsonPath('data.user.warung.status', 'rejected');
+    }
+
+    public function test_admin_can_login_and_access_partner_applications(): void
+    {
+        $admin = User::factory()->admin()->create([
+            'email' => 'admin.login@example.com',
+            'password' => Hash::make('KantinGO2026!'),
+        ]);
+
+        $loginResponse = $this->postJson('/api/v1/auth/login', [
+            'email' => 'admin.login@example.com',
+            'password' => 'KantinGO2026!',
+        ]);
+
+        $loginResponse->assertStatus(200)
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.user.role', 'admin')
+            ->assertJsonStructure(['data' => ['user', 'token', 'expires_at']]);
+
+        $token = $loginResponse->json('data.token');
+
+        $this->withToken($token)
+            ->getJson('/api/v1/admin/partner-applications')
+            ->assertStatus(200)
+            ->assertJsonPath('success', true);
+    }
 }

@@ -1,31 +1,13 @@
 import { LogOut, Store } from "lucide-react";
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { NavLink, Outlet } from "react-router-dom";
 import { PARTNER_NAV_ITEMS } from "./partnerNavConfig";
 import { getAuthUser } from "../../lib/auth";
-import { useUser } from "../../lib/user";
-import { useCart } from "../../lib/cart";
-import { useOrders } from "../../lib/orders";
-import { useVoucher } from "../../context/VoucherContext";
-import { useNotifications } from "../../lib/notifications";
+import { useLogout } from "../../lib/useLogout";
 import logoUrl from "../../../logo_KantinGO.png";
 
 export default function PartnerLayout() {
-  const navigate = useNavigate();
   const authUser = getAuthUser();
-  const { logout } = useUser();
-  const { clearCart } = useCart();
-  const { clearOrders } = useOrders();
-  const { clearVouchers } = useVoucher();
-  const { clearAll: clearNotifications } = useNotifications();
-
-  const handleLogout = () => {
-    logout();
-    clearCart();
-    clearOrders();
-    clearVouchers();
-    clearNotifications();
-    navigate("/login", { replace: true });
-  };
+  const handleLogout = useLogout();
 
   return (
     <div className="min-h-dvh bg-surface text-navy font-sans antialiased flex flex-col overflow-x-hidden">

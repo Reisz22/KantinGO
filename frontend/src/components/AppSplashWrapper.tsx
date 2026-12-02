@@ -14,19 +14,33 @@ export default function AppSplashWrapper({ children }: AppSplashWrapperProps) {
   const [isFading, setIsFading] = useState(false);
 
   useEffect(() => {
-    // Mulai animasi fade-out pada 1700ms
-    const fadeTimer = setTimeout(() => {
-      setIsFading(true);
-    }, 1700);
+    let fadeTimer: ReturnType<typeof setTimeout> | undefined;
+    let removeTimer: ReturnType<typeof setTimeout> | undefined;
 
-    // Hilangkan splash overlay sepenuhnya dari DOM pada 2200ms
-    const removeTimer = setTimeout(() => {
-      setShowSplash(false);
-    }, 2200);
+    const startSplash = () => {
+      if (fadeTimer) clearTimeout(fadeTimer);
+      if (removeTimer) clearTimeout(removeTimer);
+      setShowSplash(true);
+      setIsFading(false);
+
+      // Mulai animasi fade-out pada 1700ms
+      fadeTimer = setTimeout(() => {
+        setIsFading(true);
+      }, 1700);
+
+      // Hilangkan splash overlay sepenuhnya dari DOM pada 2200ms
+      removeTimer = setTimeout(() => {
+        setShowSplash(false);
+      }, 2200);
+    };
+
+    startSplash();
+    window.addEventListener("kantingo:show-splash", startSplash);
 
     return () => {
-      clearTimeout(fadeTimer);
-      clearTimeout(removeTimer);
+      if (fadeTimer) clearTimeout(fadeTimer);
+      if (removeTimer) clearTimeout(removeTimer);
+      window.removeEventListener("kantingo:show-splash", startSplash);
     };
   }, []);
 
