@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\AddEtag;
 use App\Http\Middleware\EnsureApprovedPartner;
 use App\Http\Middleware\PublicCacheControl;
 use App\Http\Middleware\RoleMiddleware;
@@ -32,6 +33,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'role' => RoleMiddleware::class,
             'approved.partner' => EnsureApprovedPartner::class,
             'cache.public' => PublicCacheControl::class,
+            'etag' => AddEtag::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

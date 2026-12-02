@@ -73,15 +73,36 @@ export function getToken(): string | null {
   return token;
 }
 
+const etagCache = new Map<
+  string,
+  { etag: string; payload: unknown; cacheKey: string }
+>();
+
+export function clearApiEtagCache(): void {
+  etagCache.clear();
+}
+
+export const AUTH_CHANGED_EVENT = "kantingo:auth-changed";
+
+function emitAuthChanged(): void {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event(AUTH_CHANGED_EVENT));
+  }
+}
+
 export function setToken(token: string): void {
   if (typeof window === "undefined") return;
   if (!token || token === "undefined" || token === "null") return;
   localStorage.setItem(TOKEN_KEY, token);
+  clearApiEtagCache();
+  emitAuthChanged();
 }
 
 export function removeToken(): void {
   if (typeof window === "undefined") return;
   localStorage.removeItem(TOKEN_KEY);
+  clearApiEtagCache();
+  emitAuthChanged();
 }
 
 export function getRole(): UserRole | null {
@@ -147,6 +168,8 @@ export function logout(): void {
   localStorage.removeItem("kantingo_notifications_v1");
   localStorage.removeItem("kantingo_redeemed_codes_v1");
   localStorage.removeItem("kantingo_user_vouchers_v1");
+  clearApiEtagCache();
+  emitAuthChanged();
 }
 
 export interface ApiFetchOptions extends RequestInit {
@@ -171,17 +194,38 @@ export async function apiFetch<T = any>(path: string, options: ApiFetchOptions =
   }
 
   const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  const method = (rest.method || "GET").toUpperCase();
+  const cacheKey = `${token || "anon"}:${method}:${normalizedPath}`;
+  const cached = method === "GET" ? etagCache.get(cacheKey) : undefined;
+
+  if (cached) {
+    headers.set("If-None-Match", cached.etag);
+  }
+
   const response = await fetch(`${getApiBaseUrl()}${normalizedPath}`, {
     ...rest,
     headers,
     body,
   });
 
+  if (response.status === 304 && cached) {
+    return cached.payload as T;
+  }
+
   let payload: any = null;
   try {
     payload = await response.json();
   } catch {
     payload = null;
+  }
+
+  if (method === "GET") {
+    const etag = response.headers.get("ETag");
+    if (etag) {
+      etagCache.set(cacheKey, { etag, payload, cacheKey });
+    } else {
+      etagCache.delete(cacheKey);
+    }
   }
 
   if (response.status === 401) {

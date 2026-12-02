@@ -2,6 +2,10 @@ import { useCallback, useEffect, useState } from "react";
 import { Check, Loader2, RefreshCw, Store, X, AlertCircle } from "lucide-react";
 import { adminApi, type AdminPartnerApplication } from "../../lib/api";
 import { ApiError } from "../../lib/auth";
+import {
+  AUTO_REFRESH_BACKGROUND_MS,
+  useAutoRefresh,
+} from "../../lib/useAutoRefresh";
 
 type TabStatus = "pending" | "approved" | "rejected";
 
@@ -23,8 +27,8 @@ export default function AdminPartners() {
   const [rejectReason, setRejectReason] = useState("");
   const [modalError, setModalError] = useState("");
 
-  const loadApplications = useCallback(async (status: TabStatus) => {
-    setLoading(true);
+  const loadApplications = useCallback(async (status: TabStatus, silent = false) => {
+    if (!silent) setLoading(true);
     setError("");
     try {
       const data = await adminApi.getPartnerApplications(status);
@@ -37,8 +41,13 @@ export default function AdminPartners() {
   }, []);
 
   useEffect(() => {
-    loadApplications(activeTab);
+    loadApplications(activeTab, false);
   }, [activeTab, loadApplications]);
+
+  useAutoRefresh(() => loadApplications(activeTab, true), {
+    intervalMs: AUTO_REFRESH_BACKGROUND_MS,
+    runOnMount: false,
+  });
 
   const handleConfirmApprove = async () => {
     if (!approveTarget) return;
@@ -47,7 +56,7 @@ export default function AdminPartners() {
     try {
       await adminApi.approvePartner(approveTarget.id);
       setApproveTarget(null);
-      await loadApplications(activeTab);
+      await loadApplications(activeTab, true);
     } catch (err) {
       setModalError(err instanceof ApiError ? err.message : "Gagal menyetujui mitra.");
     } finally {
@@ -69,7 +78,7 @@ export default function AdminPartners() {
       await adminApi.rejectPartner(rejectTarget.id, trimmed);
       setRejectTarget(null);
       setRejectReason("");
-      await loadApplications(activeTab);
+      await loadApplications(activeTab, true);
     } catch (err) {
       setModalError(err instanceof ApiError ? err.message : "Gagal menolak mitra.");
     } finally {
@@ -88,7 +97,7 @@ export default function AdminPartners() {
         </div>
         <button
           type="button"
-          onClick={() => loadApplications(activeTab)}
+          onClick={() => loadApplications(activeTab, false)}
           disabled={loading}
           className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl transition-colors cursor-pointer self-start"
         >
@@ -125,7 +134,7 @@ export default function AdminPartners() {
           <p className="text-sm font-medium text-red-700">{error}</p>
           <button
             type="button"
-            onClick={() => loadApplications(activeTab)}
+            onClick={() => loadApplications(activeTab, false)}
             className="px-4 py-2 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-xl cursor-pointer"
           >
             Coba Lagi

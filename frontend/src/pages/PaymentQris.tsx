@@ -19,6 +19,10 @@ import { ApiError, isMockMode } from "../lib/auth";
 import { useCart } from "../lib/cart";
 import { formatRupiah } from "../lib/format";
 import type { Order } from "../lib/mock/types";
+import {
+  AUTO_REFRESH_CRITICAL_MS,
+  useAutoRefresh,
+} from "../lib/useAutoRefresh";
 
 export default function PaymentQris() {
   const navigate = useNavigate();
@@ -245,38 +249,62 @@ export default function PaymentQris() {
     return () => clearInterval(timer);
   }, [expiresAt, paymentStatus]);
 
-  useEffect(() => {
-    if (isMockMode() || !backendOrderId || paymentStatus !== "pending" || (!qrPayload && !paymentCode)) {
+  const refreshPaymentStatus = useCallback(async () => {
+    if (
+      isMockMode() ||
+      !backendOrderId ||
+      paymentStatus !== "pending" ||
+      (!qrPayload && !paymentCode)
+    ) {
       return;
     }
 
-    const poller = setInterval(async () => {
-      try {
-        const statusData = await paymentsApi.getPaymentStatus(backendOrderId);
-        if (statusData.status === "paid") {
-          setPaymentStatus("paid");
-          clearCart();
-          navigate("/checkout/success", {
-            replace: true,
-            state: {
-              ...orderState,
-              orderId: backendOrderCode || backendOrderId,
-              backendOrderId,
-              backendOrders: createdOrders,
-              checkoutGroupId,
-              total: statusData.amount,
-              paymentMethod: "QRIS",
-              paidAt: statusData.paid_at || new Date().toISOString(),
-            },
-          });
-        } else if (statusData.status === "expired") {
-          setPaymentStatus("expired");
-        }
-      } catch {}
-    }, 3000);
+    try {
+      const statusData = await paymentsApi.getPaymentStatus(backendOrderId);
+      if (statusData.status === "paid") {
+        setPaymentStatus("paid");
+        clearCart();
+        navigate("/checkout/success", {
+          replace: true,
+          state: {
+            ...orderState,
+            orderId: backendOrderCode || backendOrderId,
+            backendOrderId,
+            backendOrders: createdOrders,
+            checkoutGroupId,
+            total: statusData.amount,
+            paymentMethod: "QRIS",
+            paidAt: statusData.paid_at || new Date().toISOString(),
+          },
+        });
+      } else if (statusData.status === "expired") {
+        setPaymentStatus("expired");
+      }
+    } catch {
+      // Keep the current QR visible and retry on the next tick.
+    }
+  }, [
+    backendOrderCode,
+    backendOrderId,
+    checkoutGroupId,
+    clearCart,
+    createdOrders,
+    navigate,
+    orderState,
+    paymentCode,
+    paymentStatus,
+    qrPayload,
+  ]);
 
-    return () => clearInterval(poller);
-  }, [backendOrderId, backendOrderCode, paymentStatus, qrPayload, paymentCode, navigate, orderState, clearCart, createdOrders, checkoutGroupId]);
+  useAutoRefresh(refreshPaymentStatus, {
+    enabled:
+      !isMockMode() &&
+      Boolean(backendOrderId) &&
+      paymentStatus === "pending" &&
+      Boolean(qrPayload || paymentCode),
+    intervalMs: AUTO_REFRESH_CRITICAL_MS,
+    runOnMount: false,
+  });
 
   if (!orderState || !orderState.total) {
     return null;
@@ -565,7 +593,7 @@ export default function PaymentQris() {
                 <span>Petunjuk Pembayaran:</span>
               </div>
               <p className="text-navy/60 leading-relaxed text-[11px]">
-                Pindai QR atau buka halaman simulasi pembayaran. Status pembayaran akan diperbarui otomatis setiap 3 detik.
+                Pindai QR atau buka halaman simulasi pembayaran. Status pembayaran diperbarui otomatis setiap 5 detik saat halaman aktif.
               </p>
             </div>
 

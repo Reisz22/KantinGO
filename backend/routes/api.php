@@ -68,14 +68,14 @@ Route::post('/payments/simulate/{code}/pay', [PaymentController::class, 'simulat
     ->middleware('throttle:payment-simulate-pay');
 
 Route::middleware('auth:sanctum')->group(function () {
-    Route::get('/orders', [OrderController::class, 'index']);
+    Route::get('/orders', [OrderController::class, 'index'])->middleware('etag');
     Route::post('/orders', [OrderController::class, 'store']);
-    Route::get('/orders/{order}', [OrderController::class, 'show']);
+    Route::get('/orders/{order}', [OrderController::class, 'show'])->middleware('etag');
     Route::post('/orders/{order}/cancel', [OrderController::class, 'cancel']);
     Route::patch('/orders/{order}/status', [OrderController::class, 'updateStatus']);
     Route::post('/orders/{order}/confirm-pickup', [OrderController::class, 'confirmPickup']);
     Route::post('/orders/{order}/pay', [PaymentController::class, 'pay']);
-    Route::get('/orders/{order}/payment', [PaymentController::class, 'status']);
+    Route::get('/orders/{order}/payment', [PaymentController::class, 'status'])->middleware('etag');
     Route::post('/orders/{order}/review', [ReviewController::class, 'store']);
 
     Route::get('/vouchers', [VoucherController::class, 'index']);
@@ -83,7 +83,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/vouchers/redeem', [VoucherController::class, 'redeem']);
     Route::post('/vouchers/{voucher}/claim', [VoucherController::class, 'claim']);
 
-    Route::get('/notifications', [NotificationController::class, 'index']);
+    Route::get('/notifications', [NotificationController::class, 'index'])->middleware('etag');
     Route::patch('/notifications/{notification}/read', [NotificationController::class, 'markAsRead']);
     Route::post('/notifications/read-all', [NotificationController::class, 'markAllAsRead']);
 
@@ -95,7 +95,7 @@ Route::prefix('partner')->middleware(['auth:sanctum', 'approved.partner'])->grou
     Route::get('/warung', [PartnerWarungController::class, 'show']);
     Route::put('/warung', [PartnerWarungController::class, 'update']);
     Route::patch('/warung/open', [PartnerWarungController::class, 'toggleOpen']);
-    Route::get('/stats', [PartnerWarungController::class, 'stats']);
+    Route::get('/stats', [PartnerWarungController::class, 'stats'])->middleware('etag');
 
     Route::get('/menus', [PartnerMenuController::class, 'index']);
     Route::post('/menus', [PartnerMenuController::class, 'store']);
@@ -110,10 +110,10 @@ Route::prefix('partner')->middleware(['auth:sanctum', 'approved.partner'])->grou
     Route::patch('/menus/{menu}/addons/{addon}', [PartnerMenuAddonController::class, 'update']);
     Route::delete('/menus/{menu}/addons/{addon}', [PartnerMenuAddonController::class, 'destroy']);
 
-    Route::get('/orders', [PartnerOrderController::class, 'index']);
+    Route::get('/orders', [PartnerOrderController::class, 'index'])->middleware('etag');
     Route::patch('/orders/{order}/status', [PartnerOrderController::class, 'updateStatus']);
 
-    Route::get('/wallet', [PartnerWalletController::class, 'show']);
+    Route::get('/wallet', [PartnerWalletController::class, 'show'])->middleware('etag');
     Route::get('/wallet/monthly-recap', [PartnerWalletController::class, 'monthlyRecap']);
     Route::put('/bank-account', [PartnerWalletController::class, 'updateBankAccount']);
     Route::post('/withdrawals', [PartnerWalletController::class, 'withdraw']);
@@ -121,7 +121,7 @@ Route::prefix('partner')->middleware(['auth:sanctum', 'approved.partner'])->grou
 });
 
 Route::prefix('admin')->middleware(['auth:sanctum', 'role:admin'])->group(function () {
-    Route::get('/partner-applications', [AdminPartnerController::class, 'index']);
+    Route::get('/partner-applications', [AdminPartnerController::class, 'index'])->middleware('etag');
     Route::post('/partner-applications/{warung}/approve', [AdminPartnerController::class, 'approve']);
     Route::post('/partner-applications/{warung}/reject', [AdminPartnerController::class, 'reject']);
     Route::get('/wallet/summary', [AdminPartnerController::class, 'walletSummary']);

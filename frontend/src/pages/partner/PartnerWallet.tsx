@@ -22,6 +22,10 @@ import {
 } from "../../lib/api";
 import { ApiError } from "../../lib/auth";
 import { formatRupiah } from "../../lib/format";
+import {
+  AUTO_REFRESH_BACKGROUND_MS,
+  useAutoRefresh,
+} from "../../lib/useAutoRefresh";
 
 const PAYOUT_MIN_AMOUNT = 10000;
 
@@ -77,8 +81,8 @@ export default function PartnerWallet() {
   const [error, setError] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
 
-  const loadWallet = useCallback(async (page = 1) => {
-    setLoading(true);
+  const loadWallet = useCallback(async (page = 1, silent = false) => {
+    if (!silent) setLoading(true);
     setError("");
     try {
       const data = await partnerApi.getWallet(page);
@@ -109,8 +113,13 @@ export default function PartnerWallet() {
   }, []);
 
   useEffect(() => {
-    loadWallet(txPage);
+    loadWallet(txPage, false);
   }, [loadWallet, txPage]);
+
+  useAutoRefresh(() => loadWallet(txPage, true), {
+    intervalMs: AUTO_REFRESH_BACKGROUND_MS,
+    runOnMount: false,
+  });
 
   useEffect(() => {
     loadWithdrawals(wdPage);

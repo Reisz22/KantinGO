@@ -105,6 +105,10 @@ class PaymentController extends Controller
 
         return $this->executeSafely('payment.status', function () use ($order) {
             $payment = $this->paymentQueryForOrder($order)
+                ->select([
+                    'id', 'order_id', 'checkout_group_id', 'code', 'method',
+                    'amount', 'status', 'qris_payload', 'expires_at', 'paid_at',
+                ])
                 ->latest('id')
                 ->first();
 
@@ -259,7 +263,7 @@ class PaymentController extends Controller
     private function loadPaymentOrders(Payment $payment): Payment
     {
         return $payment->checkout_group_id
-            ? $payment->load('orders')
+            ? $payment->load(['orders:id,checkout_group_id'])
             : $payment;
     }
 

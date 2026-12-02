@@ -13,6 +13,10 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useOrders } from "../lib/orders";
 import type { Order, OrderStatus } from "../lib/mock/types";
 import { formatRupiah } from "../lib/format";
+import {
+  AUTO_REFRESH_CRITICAL_MS,
+  useAutoRefresh,
+} from "../lib/useAutoRefresh";
 
 type TabKey = "siap" | "diproses" | "selesai";
 
@@ -76,7 +80,11 @@ function buildStatusGroups(orders: Order[]): StatusGroup[] {
 export default function Status() {
   const location = useLocation();
   const navigate = useNavigate();
-  const { orders } = useOrders();
+  const { orders, refreshOrders } = useOrders();
+
+  useAutoRefresh(refreshOrders, {
+    intervalMs: AUTO_REFRESH_CRITICAL_MS,
+  });
 
   // Tab aktif
   const [activeTab, setActiveTab] = useState<TabKey>(() => {

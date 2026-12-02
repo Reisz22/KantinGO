@@ -22,7 +22,17 @@ class PartnerOrderController extends Controller
         $warung = Warung::where('owner_id', $request->user()->id)->firstOrFail();
         Gate::authorize('view', $warung);
 
-        $query = Order::with(['items', 'payment', 'warung'])
+        $query = Order::query()
+            ->select([
+                'id', 'order_code', 'checkout_group_id', 'user_id', 'warung_id',
+                'pickup_time', 'subtotal', 'discount', 'service_fee', 'total',
+                'status', 'completed_at', 'cancelled_at', 'created_at',
+            ])
+            ->with([
+                'items',
+                'payment',
+                'warung:id,name,slug,location,opening_hours',
+            ])
             ->where('warung_id', $warung->id)
             ->where('status', '!=', Order::STATUS_MENUNGGU_PEMBAYARAN)
             ->where(function ($q) {

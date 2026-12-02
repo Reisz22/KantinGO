@@ -18,7 +18,16 @@ import {
   getOrders as getOrdersApi,
   updateOrderStatus as updateOrderStatusApi,
 } from "../api";
-import { isAuthenticated, isMockMode } from "../auth";
+import {
+  AUTH_CHANGED_EVENT,
+  isAuthenticated,
+  isMockMode,
+} from "../auth";
+import {
+  AUTO_REFRESH_NORMAL_MS,
+  useAutoRefresh,
+} from "../useAutoRefresh";
+import { showToast } from "../toast";
 
 const ORDERS_STORAGE_KEY = "kantingo_orders_v1";
 const LEGACY_STORAGE_KEY = "kantingo_orders";
@@ -114,6 +123,7 @@ interface OrderContextValue {
   submitReview: (orderId: string, rating: number, komentar: string) => void;
   ordersByStatus: (status: OrderStatus) => Order[];
   getOrder: (id: string) => Order | undefined;
+  refreshOrders: () => Promise<void>;
   clearOrders: () => void;
 }
 
@@ -293,16 +303,36 @@ export const OrderProvider: React.FC<{ children: React.ReactNode }> = ({
   const [state, dispatch] = useReducer(orderReducer, { orders: [] }, () => ({
     orders: getInitialOrders(),
   }));
+  const refreshLockRef = useRef(false);
 
-  useEffect(() => {
-    if (!isMockMode() && isAuthenticated()) {
-      getOrdersApi()
-        .then((remoteOrders) => {
-          dispatch({ type: "LOAD_ORDERS", payload: remoteOrders });
-        })
-        .catch(() => {});
+  const refreshOrders = useCallback(async () => {
+    if (isMockMode() || !isAuthenticated() || refreshLockRef.current) return;
+
+    refreshLockRef.current = true;
+    try {
+      const remoteOrders = await getOrdersApi();
+      dispatch({ type: "LOAD_ORDERS", payload: remoteOrders });
+    } catch {
+      // Silent background sync.
+    } finally {
+      refreshLockRef.current = false;
     }
   }, []);
+
+  useAutoRefresh(refreshOrders, {
+    intervalMs: AUTO_REFRESH_NORMAL_MS,
+  });
+
+  useEffect(() => {
+    const handleAuthChanged = () => {
+      void refreshOrders();
+    };
+
+    window.addEventListener(AUTH_CHANGED_EVENT, handleAuthChanged);
+    return () => {
+      window.removeEventListener(AUTH_CHANGED_EVENT, handleAuthChanged);
+    };
+  }, [refreshOrders]);
 
   // Simpan ke localStorage saat order berubah
   useEffect(() => {
@@ -489,20 +519,32 @@ export const OrderProvider: React.FC<{ children: React.ReactNode }> = ({
       const prev = prevOrders.find((o) => o.id === order.id);
       if (prev && prev.status !== order.status) {
         if (order.status === "siap") {
+          const message = `Pesanan ${order.kodePesanan || order.id} di ${order.warungNama} sudah siap diambil`;
           addNotificationToStorage({
             orderId: order.id,
             jenis: "siap",
             judul: "Pesananmu sudah siap!",
-            pesan: `Pesananmu di ${order.warungNama} (${order.kodePesanan}) sudah siap diambil`,
+            pesan: message,
             waktu: new Date().toISOString(),
           });
+          showToast(message, {
+            key: `buyer-order:${order.id}:siap`,
+            title: "Pesanan siap diambil",
+            variant: "success",
+          });
         } else if (order.status === "selesai") {
+          const message = `Pesanan ${order.kodePesanan || order.id} di ${order.warungNama} sudah selesai`;
           addNotificationToStorage({
             orderId: order.id,
             jenis: "diterima",
             judul: "Pesanan selesai",
-            pesan: `Pesananmu di ${order.warungNama} sudah kamu terima`,
+            pesan: message,
             waktu: new Date().toISOString(),
+          });
+          showToast(message, {
+            key: `buyer-order:${order.id}:selesai`,
+            title: "Pesanan selesai",
+            variant: "success",
           });
         }
       }
@@ -521,6 +563,7 @@ export const OrderProvider: React.FC<{ children: React.ReactNode }> = ({
         submitReview,
         ordersByStatus,
         getOrder,
+        refreshOrders,
         clearOrders,
       }}
     >

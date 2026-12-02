@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
   CheckCircle2,
@@ -8,6 +8,11 @@ import {
 } from "lucide-react";
 import { partnerApi } from "../../lib/api";
 import { formatRupiah } from "../../lib/format";
+import {
+  AUTO_REFRESH_CRITICAL_MS,
+  useAutoRefresh,
+} from "../../lib/useAutoRefresh";
+import { showToast } from "../../lib/toast";
 
 type OrderTab = "diproses" | "siap" | "selesai";
 
@@ -24,20 +29,52 @@ export default function PartnerOrders() {
   const [refreshing, setRefreshing] = useState(false);
   const [updatingId, setUpdatingId] = useState<number | string | null>(null);
   const [error, setError] = useState("");
+  const fetchLockRef = useRef(false);
+  const seenOrderIdsRef = useRef<Set<string>>(new Set());
+  const seenTabRef = useRef<OrderTab | null>(null);
+  const initializedRef = useRef(false);
 
   const fetchOrders = useCallback(
-    async (silent = false) => {
-      if (!silent) setLoading(true);
-      else setRefreshing(true);
+    async (showSpinner = false) => {
+      if (fetchLockRef.current) return;
+
+      fetchLockRef.current = true;
+      if (showSpinner) setRefreshing(true);
       setError("");
       try {
         const res = await partnerApi.getOrders(activeTab, 1);
-        setOrders(res.items || []);
+        const items = res.items || [];
+
+        if (seenTabRef.current !== activeTab) {
+          seenTabRef.current = activeTab;
+          seenOrderIdsRef.current = new Set();
+          initializedRef.current = false;
+        }
+
+        if (initializedRef.current) {
+          const newOrder = items.find(
+            (order) => !seenOrderIdsRef.current.has(String(order.id))
+          );
+          if (newOrder) {
+            showToast(`Pesanan baru ${newOrder.order_code} masuk ke warung.`, {
+              key: `partner-order:${newOrder.id}:new`,
+              title: "Pesanan masuk",
+              variant: "info",
+            });
+          }
+        }
+
+        seenOrderIdsRef.current = new Set(
+          items.map((order) => String(order.id))
+        );
+        initializedRef.current = true;
+        setOrders(items);
       } catch (err: any) {
         setError(err?.message || "Gagal memuat daftar pesanan.");
       } finally {
         setLoading(false);
-        setRefreshing(false);
+        if (showSpinner) setRefreshing(false);
+        fetchLockRef.current = false;
       }
     },
     [activeTab]
@@ -47,13 +84,10 @@ export default function PartnerOrders() {
     fetchOrders(false);
   }, [fetchOrders]);
 
-  // Auto refresh tiap 15 detik
-  useEffect(() => {
-    const timer = setInterval(() => {
-      fetchOrders(true);
-    }, 15000);
-    return () => clearInterval(timer);
-  }, [fetchOrders]);
+  useAutoRefresh(() => fetchOrders(false), {
+    intervalMs: AUTO_REFRESH_CRITICAL_MS,
+    runOnMount: false,
+  });
 
   const handleMarkReady = async (orderId: number | string) => {
     if (updatingId !== null) return;
@@ -61,7 +95,7 @@ export default function PartnerOrders() {
     setError("");
     try {
       await partnerApi.updateOrderStatus(orderId, "siap");
-      await fetchOrders(true);
+      await fetchOrders(false);
     } catch (err: any) {
       setError(err?.message || "Gagal memperbarui status pesanan.");
     } finally {
@@ -77,7 +111,7 @@ export default function PartnerOrders() {
             Kelola Pesanan
           </h1>
           <p className="text-xs text-navy/60">
-            Daftar otomatis diperbarui setiap 15 detik.
+            Daftar otomatis diperbarui setiap 5 detik saat halaman aktif.
           </p>
         </div>
 

@@ -18,7 +18,9 @@ class NotificationController extends Controller
         $userId = $request->user()->id;
         $perPage = min((int) $request->input('per_page', 15), 50);
 
-        $notifications = Notification::where('user_id', $userId)
+        $notifications = Notification::query()
+            ->select(['id', 'type', 'title', 'message', 'data', 'read_at', 'created_at'])
+            ->where('user_id', $userId)
             ->latest('id')
             ->paginate($perPage);
 

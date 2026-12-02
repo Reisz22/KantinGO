@@ -3,11 +3,21 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
 } from "react";
 import type { AppNotification } from "./types";
 import { notificationsApi } from "../api";
-import { isAuthenticated, isMockMode } from "../auth";
+import {
+  AUTH_CHANGED_EVENT,
+  isAuthenticated,
+  isMockMode,
+} from "../auth";
+import {
+  AUTO_REFRESH_BACKGROUND_MS,
+  useAutoRefresh,
+} from "../useAutoRefresh";
+import { showToast } from "../toast";
 
 const STORAGE_KEY = "kantingo_notifications_v1";
 const SETTINGS_KEY = "kantingo_settings_v1";
@@ -44,6 +54,55 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
   const [notifications, setNotifications] = useState<AppNotification[]>(() =>
     loadFromStorage()
   );
+  const knownIdsRef = useRef<Set<string> | null>(null);
+  const refreshLockRef = useRef(false);
+
+  const refreshNotifications = useCallback(async () => {
+    if (isMockMode() || !isAuthenticated() || refreshLockRef.current) return;
+
+    refreshLockRef.current = true;
+    try {
+      const remote = await notificationsApi.list();
+      const knownIds = knownIdsRef.current;
+
+      if (knownIds) {
+        const newUnread = remote.find(
+          (item) => !item.sudahDibaca && !knownIds.has(item.id)
+        );
+
+        if (newUnread && newUnread.jenis !== "siap" && newUnread.jenis !== "diterima") {
+          showToast(newUnread.pesan, {
+            key: `notif:${newUnread.id}`,
+            title: newUnread.judul,
+            variant: "info",
+          });
+        }
+      }
+
+      knownIdsRef.current = new Set(remote.map((item) => item.id));
+      setNotifications(remote);
+    } catch {
+      // Silent background sync.
+    } finally {
+      refreshLockRef.current = false;
+    }
+  }, []);
+
+  useAutoRefresh(refreshNotifications, {
+    intervalMs: AUTO_REFRESH_BACKGROUND_MS,
+  });
+
+  useEffect(() => {
+    const handleAuthChanged = () => {
+      knownIdsRef.current = null;
+      void refreshNotifications();
+    };
+
+    window.addEventListener(AUTH_CHANGED_EVENT, handleAuthChanged);
+    return () => {
+      window.removeEventListener(AUTH_CHANGED_EVENT, handleAuthChanged);
+    };
+  }, [refreshNotifications]);
 
   // Persist to localStorage on every change
   useEffect(() => {
@@ -65,12 +124,6 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
       window.removeEventListener("kantingo_notifications_change", handleSync);
       window.removeEventListener("storage", handleSync);
     };
-  }, []);
-
-  useEffect(() => {
-    if (!isMockMode() && isAuthenticated()) {
-      notificationsApi.list().then(setNotifications).catch(() => {});
-    }
   }, []);
 
   const unreadCount = notifications.filter((n) => !n.sudahDibaca).length;

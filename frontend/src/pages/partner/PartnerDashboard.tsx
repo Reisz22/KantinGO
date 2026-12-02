@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   AlertCircle,
@@ -14,6 +14,11 @@ import {
 } from "lucide-react";
 import { partnerApi } from "../../lib/api";
 import { formatRupiah } from "../../lib/format";
+import {
+  AUTO_REFRESH_NORMAL_MS,
+  useAutoRefresh,
+} from "../../lib/useAutoRefresh";
+import { showToast } from "../../lib/toast";
 
 export default function PartnerDashboard() {
   const [stats, setStats] = useState<{
@@ -32,8 +37,15 @@ export default function PartnerDashboard() {
   const [togglingOpen, setTogglingOpen] = useState(false);
   const [updatingOrderId, setUpdatingOrderId] = useState<number | string | null>(null);
   const [error, setError] = useState("");
+  const loadLockRef = useRef(false);
+  const seenOrderIdsRef = useRef<Set<string>>(new Set());
+  const initializedOrdersRef = useRef(false);
 
-  const loadDashboard = useCallback(async () => {
+  const loadDashboard = useCallback(async (silent = false) => {
+    if (loadLockRef.current) return;
+
+    loadLockRef.current = true;
+    if (!silent) setLoading(true);
     setError("");
     try {
       const [warungRes, statsRes, ordersRes] = await Promise.all([
@@ -41,19 +53,44 @@ export default function PartnerDashboard() {
         partnerApi.getStats(),
         partnerApi.getOrders("diproses", 1),
       ]);
+      const latestOrders = (ordersRes.items || []).slice(0, 5);
+
+      if (initializedOrdersRef.current) {
+        const newOrder = latestOrders.find(
+          (order) => !seenOrderIdsRef.current.has(String(order.id))
+        );
+        if (newOrder) {
+          showToast(`Pesanan baru ${newOrder.order_code} siap diproses.`, {
+            key: `partner-order:${newOrder.id}:new`,
+            title: "Pesanan masuk",
+            variant: "info",
+          });
+        }
+      }
+
+      seenOrderIdsRef.current = new Set(
+        latestOrders.map((order) => String(order.id))
+      );
+      initializedOrdersRef.current = true;
       setWarung(warungRes);
       setStats(statsRes);
-      setRecentOrders((ordersRes.items || []).slice(0, 5));
+      setRecentOrders(latestOrders);
     } catch (err: any) {
       setError(err?.message || "Gagal memuat data dasbor mitra.");
     } finally {
       setLoading(false);
+      loadLockRef.current = false;
     }
   }, []);
 
   useEffect(() => {
-    loadDashboard();
+    loadDashboard(false);
   }, [loadDashboard]);
+
+  useAutoRefresh(() => loadDashboard(true), {
+    intervalMs: AUTO_REFRESH_NORMAL_MS,
+    runOnMount: false,
+  });
 
   const handleToggleOpen = async () => {
     if (!warung || togglingOpen) return;
@@ -74,7 +111,7 @@ export default function PartnerDashboard() {
     setError("");
     try {
       await partnerApi.updateOrderStatus(orderId, "siap");
-      await loadDashboard();
+      await loadDashboard(true);
     } catch (err: any) {
       setError(err?.message || "Gagal memperbarui status pesanan.");
     } finally {
@@ -125,7 +162,7 @@ export default function PartnerDashboard() {
           </div>
           <button
             type="button"
-            onClick={loadDashboard}
+            onClick={() => loadDashboard(false)}
             className="inline-flex items-center gap-1 font-bold underline cursor-pointer shrink-0"
           >
             <RefreshCw className="w-3.5 h-3.5" />

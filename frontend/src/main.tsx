@@ -11,6 +11,7 @@ import { getDefaultHomeForUser, isAuthenticated } from "./lib/auth";
 import AppLayout from "./components/AppLayout";
 import AppSplashWrapper from "./components/AppSplashWrapper";
 import ErrorBoundary from "./components/ErrorBoundary";
+import ToastHost from "./components/ToastHost";
 import RequireAuth, { GuestOnly } from "./components/RequireAuth";
 import Home from "./pages/Home";
 import SplashScreen from "./pages/SplashScreen";
@@ -81,6 +82,7 @@ createRoot(document.getElementById("root")!).render(
             <VoucherProvider>
               <BrowserRouter>
                 <UnauthorizedListener />
+                <ToastHost />
                 <AppSplashWrapper>
                   <Routes>
                     {/* Halaman autentikasi (tanpa AppLayout) */}

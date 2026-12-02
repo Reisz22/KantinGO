@@ -12,11 +12,20 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import PageHeader from "../components/PageHeader";
 import { useOrders } from "../lib/orders";
 import { formatRupiah } from "../lib/format";
+import {
+  AUTO_REFRESH_CRITICAL_MS,
+  useAutoRefresh,
+} from "../lib/useAutoRefresh";
 
 export default function Receipt() {
   const { orderId } = useParams<{ orderId: string }>();
   const navigate = useNavigate();
-  const { orders, getOrder, completeOrder, advanceOrderDemo } = useOrders();
+  const { orders, getOrder, completeOrder, advanceOrderDemo, refreshOrders } =
+    useOrders();
+
+  useAutoRefresh(refreshOrders, {
+    intervalMs: AUTO_REFRESH_CRITICAL_MS,
+  });
 
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   const [toastDemo, setToastDemo] = useState<string | null>(null);

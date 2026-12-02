@@ -33,7 +33,18 @@ class OrderController extends Controller
     public function index(OrderIndexRequest $request): JsonResponse
     {
         return $this->executeSafely('order.index', function () use ($request) {
-            $query = Order::with(['warung', 'items', 'payment', 'checkoutPayment'])
+            $query = Order::query()
+                ->select([
+                    'id', 'order_code', 'checkout_group_id', 'user_id', 'warung_id',
+                    'pickup_time', 'subtotal', 'discount', 'service_fee', 'total',
+                    'status', 'completed_at', 'cancelled_at', 'created_at',
+                ])
+                ->with([
+                    'warung:id,name,slug,location,opening_hours',
+                    'items',
+                    'payment',
+                    'checkoutPayment',
+                ])
                 ->where('user_id', $request->user()->id)
                 ->latest();
 
