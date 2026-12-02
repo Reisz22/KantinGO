@@ -92,6 +92,7 @@ function orderReducer(state: OrderState, action: OrderAction): OrderState {
 export interface AddOrderInput {
   id?: string;
   kodePesanan?: string;
+  checkoutGroupId?: string;
   warungId: string;
   warungNama: string;
   items: OrderItem[];
@@ -324,6 +325,7 @@ export const OrderProvider: React.FC<{ children: React.ReactNode }> = ({
     const newOrder: Order = {
       id: generatedId,
       kodePesanan: generatedId,
+      checkoutGroupId: input.checkoutGroupId,
       warungId: input.warungId,
       warungNama: input.warungNama,
       items: input.items,

@@ -139,7 +139,10 @@ function mapWarungFromApi(raw: any): Warung {
   };
 }
 
-function mapOrderFromApi(raw: any): Order {
+function mapOrderFromApi(
+  raw: any,
+  checkoutGroupId?: string | null
+): Order {
   const statusMap: Record<string, OrderStatus> = {
     menunggu_pembayaran: "diproses",
     diproses: "diproses",
@@ -151,6 +154,11 @@ function mapOrderFromApi(raw: any): Order {
   return {
     id: String(raw.id),
     kodePesanan: raw.order_code || String(raw.id),
+    checkoutGroupId: checkoutGroupId
+      ? String(checkoutGroupId)
+      : raw.checkout_group_id
+      ? String(raw.checkout_group_id)
+      : undefined,
     warungId: String(raw.warung_id),
     warungNama: raw.warung?.name || "Kantin Kampus",
     items: Array.isArray(raw.items)
@@ -488,7 +496,7 @@ export function getLocalOrders(): Order[] {
 export async function getOrders(): Promise<Order[]> {
   if (isMockMode() || !isAuthenticated()) return getLocalOrders();
   const res = await apiFetch<{ data: any[] }>("/orders?per_page=50");
-  return (res.data || []).map(mapOrderFromApi);
+  return (res.data || []).map((order) => mapOrderFromApi(order));
 }
 
 export async function getOrderById(id: string): Promise<Order | undefined> {
@@ -500,9 +508,21 @@ export async function getOrderById(id: string): Promise<Order | undefined> {
   return res.data ? mapOrderFromApi(res.data) : undefined;
 }
 
+export interface CreateOrderResult {
+  orders: Order[];
+  primaryOrder: Order;
+  checkoutGroupId?: string;
+  summary?: {
+    subtotal: number;
+    discount: number;
+    service_fee: number;
+    total: number;
+  };
+}
+
 export async function createOrder(
   orderData: Omit<Order, "id"> & { id?: string; idempotencyKey?: string }
-): Promise<Order> {
+): Promise<CreateOrderResult> {
   if (isMockMode() || !isAuthenticated()) {
     const orders = getLocalOrders();
     const newOrder: Order = {
@@ -511,7 +531,11 @@ export async function createOrder(
     };
     const updated = [newOrder, ...orders];
     setToStorage(ORDERS_KEY, updated);
-    return newOrder;
+    return {
+      orders: [newOrder],
+      primaryOrder: newOrder,
+      checkoutGroupId: newOrder.checkoutGroupId,
+    };
   }
 
   const res = await apiFetch<{ data: any }>("/orders", {
@@ -529,7 +553,30 @@ export async function createOrder(
       voucher_code: orderData.voucher?.kode || undefined,
     }),
   });
-  return mapOrderFromApi(res.data);
+
+  const data = res.data;
+  if (data && Array.isArray(data.orders)) {
+    const checkoutGroupId = data.checkout_group_id
+      ? String(data.checkout_group_id)
+      : undefined;
+    const orders = data.orders.map((order: any) =>
+      mapOrderFromApi(order, checkoutGroupId)
+    );
+    const primaryOrder = orders[0] || mapOrderFromApi(data);
+    return {
+      orders: orders.length > 0 ? orders : [primaryOrder],
+      primaryOrder,
+      checkoutGroupId,
+      summary: data.summary,
+    };
+  }
+
+  const order = mapOrderFromApi(data);
+  return {
+    orders: [order],
+    primaryOrder: order,
+    checkoutGroupId: order.checkoutGroupId,
+  };
 }
 
 export async function updateOrderStatus(id: string, status: OrderStatus | "dibatalkan"): Promise<Order | null> {

@@ -28,6 +28,51 @@ const TABS: TabConfig[] = [
   { key: "selesai", label: "Selesai", status: "selesai" },
 ];
 
+interface StatusGroup {
+  key: string;
+  orders: Order[];
+  primary: Order;
+  status: OrderStatus;
+  total: number;
+  checkoutGroupId?: string;
+}
+
+function buildStatusGroups(orders: Order[]): StatusGroup[] {
+  const grouped = new Map<string, Order[]>();
+
+  orders.forEach((order) => {
+    const key = order.checkoutGroupId
+      ? `group:${order.checkoutGroupId}`
+      : `order:${order.id}`;
+    const existing = grouped.get(key);
+    if (existing) {
+      existing.push(order);
+    } else {
+      grouped.set(key, [order]);
+    }
+  });
+
+  return Array.from(grouped.entries()).map(([key, groupOrders]) => {
+    const statuses = new Set(groupOrders.map((order) => order.status));
+    const status: OrderStatus = statuses.has("siap")
+      ? "siap"
+      : statuses.has("diproses")
+      ? "diproses"
+      : "selesai";
+    const primary =
+      groupOrders.find((order) => order.status === status) || groupOrders[0];
+
+    return {
+      key,
+      orders: groupOrders,
+      primary,
+      status,
+      total: groupOrders.reduce((sum, order) => sum + order.total, 0),
+      checkoutGroupId: groupOrders[0]?.checkoutGroupId,
+    };
+  });
+}
+
 export default function Status() {
   const location = useLocation();
   const navigate = useNavigate();
@@ -65,19 +110,29 @@ export default function Status() {
     }
   }, [location.state, location.search]);
 
-  // Hitung jumlah order per status untuk badge di pill
+  const statusGroups = useMemo(() => buildStatusGroups(orders), [orders]);
+
+  // Hitung jumlah transaksi per status untuk badge di pill
   const counts = useMemo(() => {
     return {
-      siap: orders.filter((o) => o.status === "siap").length,
-      diproses: orders.filter((o) => o.status === "diproses").length,
-      selesai: orders.filter((o) => o.status === "selesai").length,
+      siap: statusGroups.filter((group) =>
+        group.orders.some((order) => order.status === "siap")
+      ).length,
+      diproses: statusGroups.filter((group) =>
+        group.orders.some((order) => order.status === "diproses")
+      ).length,
+      selesai: statusGroups.filter((group) =>
+        group.orders.some((order) => order.status === "selesai")
+      ).length,
     };
-  }, [orders]);
+  }, [statusGroups]);
 
-  // Filter pesanan sesuai tab aktif
-  const filteredOrders = useMemo(() => {
-    return orders.filter((o) => o.status === activeTab);
-  }, [orders, activeTab]);
+  // Filter transaksi sesuai tab aktif
+  const filteredGroups = useMemo(() => {
+    return statusGroups.filter((group) =>
+      group.orders.some((order) => order.status === activeTab)
+    );
+  }, [statusGroups, activeTab]);
 
   // Helper ringkasan menu item (misal "Ayam Geprek x2, +1 lainnya")
   const renderItemSummary = (order: Order) => {
@@ -149,12 +204,15 @@ export default function Status() {
         </section>
 
         {/* 3. List Kartu Order / Empty State */}
-        {filteredOrders.length > 0 ? (
+        {filteredGroups.length > 0 ? (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-5 animate-fadeIn">
-            {filteredOrders.map((order) => {
+            {filteredGroups.map((group) => {
+              const order = group.primary;
+              const isMultiWarung = group.orders.length > 1;
+
               return (
                 <article
-                  key={order.id}
+                  key={group.key}
                   onClick={() => navigate(`/status/${order.id}`)}
                   className="bg-white border border-blue-100 rounded-3xl p-5 md:p-6 shadow-soft hover:shadow-card hover:border-primary/40 transition-all cursor-pointer flex flex-col justify-between space-y-4 group"
                 >
@@ -166,10 +224,12 @@ export default function Status() {
                       </div>
                       <div>
                         <span className="text-[10px] text-navy/50 uppercase font-bold tracking-wider block">
-                          Kode Pesanan
+                          {isMultiWarung ? "Transaksi Multi-Warung" : "Kode Pesanan"}
                         </span>
                         <span className="font-mono font-black text-sm md:text-base text-navy">
-                          {order.kodePesanan || order.id}
+                          {isMultiWarung && group.checkoutGroupId
+                            ? group.checkoutGroupId.slice(0, 8).toUpperCase()
+                            : order.kodePesanan || order.id}
                         </span>
                       </div>
                     </div>
@@ -197,32 +257,116 @@ export default function Status() {
                     )}
                   </div>
 
-                  {/* Informasi Mitra Warung & Ringkasan Menu */}
-                  <div className="space-y-2">
-                    <div className="flex items-center gap-2">
-                      <Store className="w-4 h-4 text-primary shrink-0" />
-                      <h2 className="font-bold text-sm md:text-base text-navy group-hover:text-primary transition-colors line-clamp-1">
-                        {order.warungNama}
-                      </h2>
-                    </div>
-
-                    <div className="flex items-start gap-2 text-xs md:text-sm text-navy/70">
-                      <Utensils className="w-4 h-4 text-navy/40 shrink-0 mt-0.5" />
-                      <p className="line-clamp-1 font-medium">
-                        {renderItemSummary(order)}
-                      </p>
-                    </div>
-
-                    <div className="flex items-center gap-2 text-xs text-navy/60">
-                      <Clock className="w-3.5 h-3.5 text-primary shrink-0" />
-                      <span>
-                        Pengambilan:{" "}
-                        <strong className="font-semibold text-emerald-700">
+                  {isMultiWarung ? (
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10px] font-bold text-navy/50 uppercase tracking-wider">
+                          Tiket Pick-up per Warung ({group.orders.length})
+                        </span>
+                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-navy/50">
+                          <Clock className="w-3 h-3 text-primary" />
                           {order.waktuPengambilan}
-                        </strong>
-                      </span>
+                        </span>
+                      </div>
+
+                      <div className="space-y-2">
+                        {group.orders.map((ticket) => (
+                          <div
+                            key={ticket.id}
+                            role="button"
+                            tabIndex={0}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              navigate(`/status/${ticket.id}`);
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter" || e.key === " ") {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                navigate(`/status/${ticket.id}`);
+                              }
+                            }}
+                            className="flex items-center justify-between gap-3 rounded-2xl border border-blue-100 bg-surface/50 px-3 py-2.5 hover:border-primary/50 hover:bg-blue-50/50 transition-all cursor-pointer"
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <div className="w-8 h-8 rounded-xl bg-white text-primary border border-blue-100 flex items-center justify-center shrink-0">
+                                <Store className="w-4 h-4" />
+                              </div>
+                              <div className="min-w-0">
+                                <span className="block text-[11px] text-navy/55 truncate">
+                                  {ticket.warungNama}
+                                </span>
+                                <span className="font-mono font-black text-xs sm:text-sm text-navy">
+                                  {ticket.kodePesanan || ticket.id}
+                                </span>
+                                <span className="block text-[10px] text-navy/50 truncate">
+                                  {renderItemSummary(ticket)}
+                                </span>
+                              </div>
+                            </div>
+
+                            <div className="text-right shrink-0 space-y-1">
+                              <span
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                  ticket.status === "siap"
+                                    ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                    : ticket.status === "diproses"
+                                    ? "bg-amber-50 text-amber-700 border border-amber-200"
+                                    : "bg-blue-50 text-primary border border-blue-200"
+                                }`}
+                              >
+                                {ticket.status === "siap"
+                                  ? "Siap"
+                                  : ticket.status === "diproses"
+                                  ? "Diproses"
+                                  : "Selesai"}
+                              </span>
+                              <span className="block text-[10px] font-semibold text-navy/60">
+                                {formatRupiah(ticket.total)}
+                              </span>
+                              {ticket.status === "selesai" &&
+                                !ticket.sudahDiulas && (
+                                  <Link
+                                    to={`/review/${ticket.id}`}
+                                    onClick={(e) => e.stopPropagation()}
+                                    className="inline-flex items-center gap-0.5 text-[10px] font-bold text-primary hover:underline"
+                                  >
+                                    <Star className="w-3 h-3" />
+                                    Ulas
+                                  </Link>
+                                )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
                     </div>
-                  </div>
+                  ) : (
+                    <div className="space-y-2">
+                      <div className="flex items-center gap-2">
+                        <Store className="w-4 h-4 text-primary shrink-0" />
+                        <h2 className="font-bold text-sm md:text-base text-navy group-hover:text-primary transition-colors line-clamp-1">
+                          {order.warungNama}
+                        </h2>
+                      </div>
+
+                      <div className="flex items-start gap-2 text-xs md:text-sm text-navy/70">
+                        <Utensils className="w-4 h-4 text-navy/40 shrink-0 mt-0.5" />
+                        <p className="line-clamp-1 font-medium">
+                          {renderItemSummary(order)}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-2 text-xs text-navy/60">
+                        <Clock className="w-3.5 h-3.5 text-primary shrink-0" />
+                        <span>
+                          Pengambilan:{" "}
+                          <strong className="font-semibold text-emerald-700">
+                            {order.waktuPengambilan}
+                          </strong>
+                        </span>
+                      </div>
+                    </div>
+                  )}
 
                   {/* Bagian Bawah: Total Bayar + Aksi Tab Selesai */}
                   <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-3">
@@ -231,7 +375,7 @@ export default function Status() {
                         Total Pembayaran
                       </span>
                       <span className="font-black text-sm md:text-base text-primary">
-                        {formatRupiah(order.total)}
+                        {formatRupiah(group.total)}
                       </span>
                     </div>
 

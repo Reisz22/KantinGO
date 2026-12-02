@@ -1,6 +1,6 @@
 import { ShoppingBag, ArrowRight } from "lucide-react";
 import { Link } from "react-router-dom";
-import { useCart } from "../lib/cart";
+import { groupCartItems, useCart } from "../lib/cart";
 import { formatRupiah } from "../lib/format";
 
 export interface FloatingCartButtonProps {
@@ -12,7 +12,8 @@ export default function FloatingCartButton({
   className = "",
   to = "/checkout",
 }: FloatingCartButtonProps) {
-  const { totalItem, subtotal, warungNama } = useCart();
+  const { items, totalItem, subtotal, warungNama } = useCart();
+  const warungCount = groupCartItems(items).length;
 
   if (totalItem === 0) {
     return null;
@@ -46,7 +47,11 @@ export default function FloatingCartButton({
         {/* Ringkasan & Total Harga */}
         <div className="text-left hidden sm:block">
           <p className="text-[11px] text-white/80 line-clamp-1 leading-tight font-medium">
-            {warungNama ? `${warungNama} • ` : ""}
+            {warungCount > 1
+              ? `${warungCount} warung • `
+              : warungNama
+              ? `${warungNama} • `
+              : ""}
             {totalItem} menu
           </p>
           <p className="text-sm font-extrabold text-lime leading-tight">

@@ -16,7 +16,7 @@ import { formatRupiah } from "../lib/format";
 export default function Receipt() {
   const { orderId } = useParams<{ orderId: string }>();
   const navigate = useNavigate();
-  const { getOrder, completeOrder, advanceOrderDemo } = useOrders();
+  const { orders, getOrder, completeOrder, advanceOrderDemo } = useOrders();
 
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   const [toastDemo, setToastDemo] = useState<string | null>(null);
@@ -24,6 +24,14 @@ export default function Receipt() {
   const order = useMemo(() => {
     return orderId ? getOrder(orderId) : undefined;
   }, [orderId, getOrder]);
+
+  const groupOrders = useMemo(() => {
+    if (!order) return [];
+    if (!order.checkoutGroupId) return [order];
+    return orders.filter(
+      (item) => item.checkoutGroupId === order.checkoutGroupId
+    );
+  }, [order, orders]);
 
   // Handler konfirmasi pesanan sudah diambil
   const handleConfirmPickup = () => {
@@ -91,6 +99,69 @@ export default function Receipt() {
             ✕
           </button>
         </div>
+      )}
+
+      {groupOrders.length > 1 && (
+        <section className="bg-white border border-blue-100 rounded-3xl p-4 sm:p-5 shadow-soft space-y-3">
+          <div>
+            <h2 className="text-sm font-bold text-navy">
+              Tiket Pick-up per Warung
+            </h2>
+            <p className="text-[11px] text-navy/55 mt-0.5">
+              Satu transaksi berisi {groupOrders.length} tiket. Ambil pesanan
+              sesuai kode masing-masing warung.
+            </p>
+          </div>
+
+          <div className="space-y-2">
+            {groupOrders.map((ticket) => {
+              const isCurrent = ticket.id === order.id;
+              return (
+                <Link
+                  key={ticket.id}
+                  to={`/status/${ticket.id}`}
+                  className={`flex items-center justify-between gap-3 rounded-2xl border px-3.5 py-3 transition-all ${
+                    isCurrent
+                      ? "border-primary/50 bg-blue-50/60"
+                      : "border-blue-100 bg-white hover:border-primary/40"
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div
+                      className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+                        isCurrent
+                          ? "bg-primary text-white"
+                          : "bg-surface text-primary"
+                      }`}
+                    >
+                      <Store className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <span className="block text-[11px] text-navy/50 truncate">
+                        {ticket.warungNama}
+                      </span>
+                      <span className="font-mono font-black text-sm text-navy">
+                        {ticket.kodePesanan || ticket.id}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <span className="block text-[10px] font-bold text-navy/50 uppercase tracking-wide">
+                      {ticket.status === "siap"
+                        ? "Siap"
+                        : ticket.status === "diproses"
+                        ? "Diproses"
+                        : "Selesai"}
+                    </span>
+                    <span className="text-xs font-bold text-primary">
+                      {formatRupiah(ticket.total)}
+                    </span>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
       )}
 
       {/* ==================================================== */}

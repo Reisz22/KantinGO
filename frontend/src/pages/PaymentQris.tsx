@@ -18,6 +18,7 @@ import { createOrder, paymentsApi } from "../lib/api";
 import { ApiError, isMockMode } from "../lib/auth";
 import { useCart } from "../lib/cart";
 import { formatRupiah } from "../lib/format";
+import type { Order } from "../lib/mock/types";
 
 export default function PaymentQris() {
   const navigate = useNavigate();
@@ -49,8 +50,25 @@ export default function PaymentQris() {
   const [copied, setCopied] = useState<boolean>(false);
   const [isSimulating, setIsSimulating] = useState<boolean>(false);
   const [isCancelModalOpen, setIsCancelModalOpen] = useState<boolean>(false);
+  const [createdOrders, setCreatedOrders] = useState<Order[]>(
+    orderState?.backendOrders || []
+  );
+  const [checkoutGroupId, setCheckoutGroupId] = useState<string | null>(
+    orderState?.checkoutGroupId || null
+  );
 
-  const warungNama = orderState?.warungNama || "Kantin Kampus";
+  const warungGroups = orderState?.warungGroups || [];
+  const warungCount =
+    orderState?.warungCount || warungGroups.length || 1;
+  const warungNama =
+    warungCount > 1
+      ? `${warungCount} Warung`
+      : orderState?.warungNama ||
+        warungGroups[0]?.warungNama ||
+        "Kantin Kampus";
+  const warungNames = warungGroups
+    .map((group: { warungNama?: string }) => group.warungNama)
+    .filter(Boolean);
   const pickupTime = orderState?.pickupTime || "Secepatnya (±10 mnt)";
 
   const hasInitializedRef = useRef(false);
@@ -142,7 +160,7 @@ export default function PaymentQris() {
       let targetOrderCode = backendOrderCode;
 
       if (!targetOrderId) {
-        const createdOrder = await withRetry(() =>
+        const result = await withRetry(() =>
           createOrder({
             kodePesanan: "",
             warungId: String(orderState.warungId || ""),
@@ -161,10 +179,12 @@ export default function PaymentQris() {
           })
         );
         if (!isMountedRef.current) return;
-        targetOrderId = createdOrder.id;
-        targetOrderCode = createdOrder.kodePesanan;
+        targetOrderId = result.primaryOrder.id;
+        targetOrderCode = result.primaryOrder.kodePesanan;
         setBackendOrderId(targetOrderId);
         setBackendOrderCode(targetOrderCode);
+        setCreatedOrders(result.orders);
+        setCheckoutGroupId(result.checkoutGroupId || null);
       }
 
       // Cek GET payment terlebih dahulu agar tidak memanggil POST pay berulang bila payment sudah ada.
@@ -242,6 +262,8 @@ export default function PaymentQris() {
               ...orderState,
               orderId: backendOrderCode || backendOrderId,
               backendOrderId,
+              backendOrders: createdOrders,
+              checkoutGroupId,
               total: statusData.amount,
               paymentMethod: "QRIS",
               paidAt: statusData.paid_at || new Date().toISOString(),
@@ -254,7 +276,7 @@ export default function PaymentQris() {
     }, 3000);
 
     return () => clearInterval(poller);
-  }, [backendOrderId, backendOrderCode, paymentStatus, qrPayload, paymentCode, navigate, orderState, clearCart]);
+  }, [backendOrderId, backendOrderCode, paymentStatus, qrPayload, paymentCode, navigate, orderState, clearCart, createdOrders, checkoutGroupId]);
 
   if (!orderState || !orderState.total) {
     return null;
@@ -334,6 +356,8 @@ export default function PaymentQris() {
           ...orderState,
           orderId: backendOrderCode || backendOrderId,
           backendOrderId,
+          backendOrders: createdOrders,
+          checkoutGroupId,
           total: totalAmount,
           paymentMethod: "QRIS",
           paidAt: new Date().toISOString(),
@@ -515,7 +539,18 @@ export default function PaymentQris() {
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-navy/70 pt-2 border-t border-blue-200/50">
                 <span className="flex items-center gap-1.5 font-medium">
                   <Store className="w-4 h-4 text-primary" />
-                  <span>Warung: <strong className="font-semibold text-navy">{warungNama}</strong></span>
+                  <span>
+                    Warung:{" "}
+                    <strong className="font-semibold text-navy">
+                      {warungNama}
+                    </strong>
+                    {warungNames.length > 1 && (
+                      <span className="text-navy/50">
+                        {" "}
+                        ({warungNames.join(", ")})
+                      </span>
+                    )}
+                  </span>
                 </span>
                 <span className="flex items-center gap-1.5 font-medium">
                   <Clock className="w-4 h-4 text-primary" />

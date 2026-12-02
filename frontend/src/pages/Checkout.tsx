@@ -5,7 +5,6 @@ import {
   Check,
   Clock,
   Receipt,
-  RefreshCw,
   ShoppingBag,
   Store,
   Tag,
@@ -16,8 +15,8 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import PageHeader from "../components/PageHeader";
 import QtyStepper from "../components/QtyStepper";
-import { getAvailableVouchers, getWarungById } from "../lib/api";
-import { useCart } from "../lib/cart";
+import { getAvailableVouchers } from "../lib/api";
+import { groupCartItems, itemSubtotal, useCart } from "../lib/cart";
 import { formatRupiah } from "../lib/format";
 import type { CartItem, Voucher } from "../lib/mock/types";
 
@@ -25,24 +24,14 @@ export default function Checkout() {
   const navigate = useNavigate();
   const {
     items,
-    warungId: cartWarungId,
-    warungNama,
     updateQty,
     removeItem,
     totalItem,
     subtotal,
   } = useCart();
 
-  const {
-    data: warung,
-    isLoading: isWarungLoading,
-    isError: isWarungError,
-    refetch: refetchWarung,
-  } = useQuery({
-    queryKey: ["warung", cartWarungId],
-    queryFn: () => getWarungById(cartWarungId!),
-    enabled: Boolean(cartWarungId),
-  });
+  const warungGroups = useMemo(() => groupCartItems(items), [items]);
+  const warungCount = warungGroups.length;
 
   useEffect(() => {
     if (items.length === 0) {
@@ -127,23 +116,6 @@ export default function Checkout() {
     if (inputMinutes < currentMinutes + 10) {
       setTimePickerError("Waktu pengambilan minimal 10 menit dari waktu sekarang.");
       return;
-    }
-
-    // 2. Validasi: dalam jam buka warung (misal "08:00 - 17:00")
-    const warungJamBuka = warung?.jamBuka || "08:00 - 17:00";
-    const [openStr, closeStr] = warungJamBuka.split("-").map((s) => s.trim());
-    if (openStr && closeStr) {
-      const [openH, openM] = openStr.split(":").map(Number);
-      const [closeH, closeM] = closeStr.split(":").map(Number);
-      const openMinutes = openH * 60 + openM;
-      const closeMinutes = closeH * 60 + closeM;
-
-      if (inputMinutes < openMinutes || inputMinutes > closeMinutes) {
-        setTimePickerError(
-          `Waktu di luar jam operasional warung (${warungJamBuka}).`
-        );
-        return;
-      }
     }
 
     setCustomTime(timePickerInput);
@@ -233,8 +205,13 @@ export default function Checkout() {
         subtotal,
         discountAmount,
         serviceFee,
-        warungNama: warungNama || warung?.nama || warung?.name || "Kantin Kampus",
-        warungId: cartWarungId,
+        warungNama:
+          warungCount > 1
+            ? `${warungCount} Warung`
+            : warungGroups[0]?.warungNama || "Kantin Kampus",
+        warungId: warungGroups[0]?.warungId || null,
+        warungGroups,
+        warungCount,
         totalItem,
       },
     });
@@ -274,56 +251,13 @@ export default function Checkout() {
     );
   }
 
-  if (items.length > 0 && isWarungLoading) {
-    return (
-      <div className="w-full max-w-6xl mx-auto px-4 md:px-6 lg:px-8 py-4 md:py-8 space-y-6">
-        <PageHeader title="Checkout" backTo="/cart" />
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          <div className="lg:col-span-7 space-y-6">
-            <div className="h-20 rounded-3xl bg-white border border-blue-100 animate-pulse" />
-            <div className="h-56 rounded-3xl bg-white border border-blue-100 animate-pulse" />
-            <div className="h-40 rounded-3xl bg-white border border-blue-100 animate-pulse" />
-          </div>
-          <div className="lg:col-span-5 h-64 rounded-3xl bg-white border border-blue-100 animate-pulse" />
-        </div>
-      </div>
-    );
-  }
-
-  if (items.length > 0 && isWarungError) {
-    return (
-      <div className="w-full max-w-4xl mx-auto px-4 md:px-6 lg:px-8 py-8 md:py-16 space-y-6">
-        <PageHeader title="Checkout" backTo="/cart" />
-        <div className="bg-white border border-rose-100 rounded-3xl p-8 md:p-12 text-center space-y-4 shadow-soft max-w-md mx-auto">
-          <div className="w-16 h-16 rounded-full bg-rose-50 text-rose-500 flex items-center justify-center mx-auto">
-            <AlertCircle className="w-8 h-8 stroke-[2]" />
-          </div>
-          <div className="space-y-1.5">
-            <h2 className="text-lg font-bold text-navy">Gagal Memuat Data Checkout</h2>
-            <p className="text-sm text-navy/60">
-              Terjadi kendala saat mengambil informasi warung dari server.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => refetchWarung()}
-            className="inline-flex items-center gap-2 px-6 py-3 bg-primary hover:bg-blue-bright text-white text-sm font-bold rounded-full shadow-md active:scale-95 transition-all cursor-pointer"
-          >
-            <RefreshCw className="w-4 h-4" />
-            <span>Coba Lagi</span>
-          </button>
-        </div>
-      </div>
-    );
-  }
-
   return (
     <div className="w-full max-w-6xl mx-auto px-4 md:px-6 lg:px-8 py-4 md:py-8 space-y-6 pb-28 lg:pb-12">
       {/* 1. Header back + judul "Checkout" */}
       <PageHeader
         title="Checkout"
-        subtitle={`Pesanan dari ${warungNama || warung?.nama || warung?.name || "Kantin Mitra"}`}
-        backTo={cartWarungId ? `/warung/${cartWarungId}` : "/warung"}
+        subtitle={`Pesanan dari ${warungCount} warung dalam 1 pembayaran`}
+        backTo="/cart"
       />
 
       {/* Grid Responsif: Mobile 1 Kolom, Desktop (lg) 2 Kolom */}
@@ -332,23 +266,23 @@ export default function Checkout() {
         {/* KOLOM KIRI (lg:col-span-7): List Item + Waktu + Voucher */}
         {/* ==================================================== */}
         <div className="lg:col-span-7 space-y-6">
-          {/* Header Mini Warung */}
-          <div className="bg-primary text-white rounded-3xl p-4 md:p-5 shadow-soft flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-2xl bg-white/20 backdrop-blur-xs flex items-center justify-center">
+          {/* Header Ringkasan Multi-Warung */}
+          <div className="bg-primary text-white rounded-3xl p-4 md:p-5 shadow-soft flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-2xl bg-white/20 backdrop-blur-xs flex items-center justify-center shrink-0">
                 <Store className="w-5 h-5 text-lime" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <span className="text-[11px] text-white/80 font-medium uppercase tracking-wider">
                   Mitra Kantin
                 </span>
                 <h2 className="text-base font-bold text-white line-clamp-1">
-                  {warungNama || warung?.nama || warung?.name || "Kantin Kampus"}
+                  {warungGroups.map((group) => group.warungNama).join(" • ")}
                 </h2>
               </div>
             </div>
-            <span className="text-xs font-bold bg-lime text-navy px-3 py-1 rounded-full">
-              {totalItem} Menu
+            <span className="text-xs font-bold bg-lime text-navy px-3 py-1 rounded-full shrink-0">
+              {warungCount} Warung · {totalItem} Menu
             </span>
           </div>
 
@@ -360,13 +294,28 @@ export default function Checkout() {
               </h3>
             </div>
 
-            <div className="divide-y divide-slate-100">
-              {items.map((item) => {
+            <div className="space-y-6">
+              {warungGroups.map((group) => (
+                <div key={group.warungId} className="space-y-2">
+                  <div className="flex items-center justify-between gap-2 pt-1">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Store className="w-4 h-4 text-primary shrink-0" />
+                      <h4 className="text-sm font-bold text-navy truncate">
+                        {group.warungNama}
+                      </h4>
+                    </div>
+                    <span className="text-xs font-semibold text-primary shrink-0">
+                      {formatRupiah(group.subtotal)}
+                    </span>
+                  </div>
+
+                  <div className="divide-y divide-slate-100">
+                    {group.items.map((item) => {
                 const addOnsPrice = (item.addOns || []).reduce(
                   (sum, a) => sum + (a.hargaTambahan || 0),
                   0
                 );
-                const itemTotalPrice = (item.hargaSatuan + addOnsPrice) * item.jumlah;
+                const itemTotalPrice = itemSubtotal(item);
                 const itemImage =
                   item.menu?.gambar ||
                   item.menu?.imageUrl ||
@@ -455,7 +404,10 @@ export default function Checkout() {
                     </div>
                   </article>
                 );
-              })}
+                    })}
+                  </div>
+                </div>
+              ))}
             </div>
           </section>
 
@@ -469,7 +421,7 @@ export default function Checkout() {
                 </h3>
               </div>
               <span className="text-xs font-semibold text-navy/50">
-                Jam buka: {warung?.jamBuka || "08:00 - 17:00"}
+                Berlaku untuk {warungCount} warung
               </span>
             </div>
 
@@ -602,6 +554,23 @@ export default function Checkout() {
             </div>
 
             <div className="space-y-2.5 text-xs md:text-sm text-navy/70">
+              <div className="space-y-1.5 pb-2 border-b border-slate-100">
+                {warungGroups.map((group) => (
+                  <div
+                    key={group.warungId}
+                    className="flex justify-between items-center gap-3"
+                  >
+                    <span className="flex items-center gap-1.5 min-w-0">
+                      <Store className="w-3.5 h-3.5 text-primary shrink-0" />
+                      <span className="truncate">{group.warungNama}</span>
+                    </span>
+                    <span className="font-semibold text-navy shrink-0">
+                      {formatRupiah(group.subtotal)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+
               <div className="flex justify-between items-center">
                 <span>Subtotal ({totalItem} item)</span>
                 <span className="font-semibold text-navy">
@@ -704,7 +673,9 @@ export default function Checkout() {
             </div>
 
             <p className="text-xs text-navy/70 leading-relaxed">
-              Pilih waktu pengambilan. Minimal 10 menit dari waktu sekarang dan berada dalam jam operasional warung (<strong>{warung?.jamBuka || "08:00 - 17:00"}</strong>).
+              Pilih waktu pengambilan minimal 10 menit dari waktu sekarang.
+              Pastikan waktunya berada dalam jam operasional semua warung yang
+              kamu pesan.
             </p>
 
             <div className="space-y-2">

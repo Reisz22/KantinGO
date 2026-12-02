@@ -130,6 +130,7 @@ export interface OrderReview {
 export interface Order {
   id: string;
   kodePesanan: string;
+  checkoutGroupId?: string;
   warungId: string;
   warungNama: string;
   items: OrderItem[];
