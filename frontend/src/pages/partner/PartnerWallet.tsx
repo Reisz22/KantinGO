@@ -3,15 +3,23 @@ import {
   AlertCircle,
   ArrowDownCircle,
   Banknote,
+  BarChart3,
   Building2,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Clock,
   Loader2,
+  Receipt,
+  TrendingUp,
   Wallet,
 } from "lucide-react";
-import { partnerApi, type PaginationMeta } from "../../lib/api";
+import {
+  partnerApi,
+  type PaginationMeta,
+  type PartnerMonthlyRecapData,
+  type PartnerMonthlyRecapMonth,
+} from "../../lib/api";
 import { ApiError } from "../../lib/auth";
 import { formatRupiah } from "../../lib/format";
 
@@ -57,6 +65,14 @@ export default function PartnerWallet() {
   const [wdMeta, setWdMeta] = useState<PaginationMeta | null>(null);
   const [wdPage, setWdPage] = useState(1);
 
+  // Rekap keuangan bulanan
+  const currentYear = new Date().getFullYear();
+  const yearOptions = Array.from({ length: 5 }, (_, i) => currentYear - i);
+  const [recapYear, setRecapYear] = useState<number>(currentYear);
+  const [recap, setRecap] = useState<PartnerMonthlyRecapData | null>(null);
+  const [loadingRecap, setLoadingRecap] = useState<boolean>(true);
+  const [activeMonth, setActiveMonth] = useState<PartnerMonthlyRecapMonth | null>(null);
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
@@ -99,6 +115,23 @@ export default function PartnerWallet() {
   useEffect(() => {
     loadWithdrawals(wdPage);
   }, [loadWithdrawals, wdPage]);
+
+  const loadMonthlyRecap = useCallback(async (year: number) => {
+    setLoadingRecap(true);
+    try {
+      const data = await partnerApi.getMonthlyRecap(year);
+      setRecap(data);
+      setActiveMonth(null);
+    } catch {
+      // Biarkan ringkasan kosong bila gagal sementara
+    } finally {
+      setLoadingRecap(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadMonthlyRecap(recapYear);
+  }, [loadMonthlyRecap, recapYear]);
 
   const handleSaveBank = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -165,7 +198,7 @@ export default function PartnerWallet() {
       idempotencyKeyRef.current = generateIdempotencyKey();
       setWithdrawAmount("");
       setSuccessMsg("Permintaan tarik saldo berhasil diproses.");
-      await Promise.all([loadWallet(1), loadWithdrawals(1)]);
+      await Promise.all([loadWallet(1), loadWithdrawals(1), loadMonthlyRecap(recapYear)]);
       setTxPage(1);
       setWdPage(1);
     } catch (err: any) {
@@ -234,6 +267,267 @@ export default function PartnerWallet() {
           </div>
         </div>
       </div>
+
+      {/* Rekap Keuangan Bulanan */}
+      <section className="bg-white rounded-3xl p-5 shadow-xs border border-slate-100 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <BarChart3 className="w-5 h-5 text-primary" />
+            <div>
+              <h2 className="text-base font-bold text-navy">Rekap Keuangan Bulanan</h2>
+              <p className="text-[11px] text-navy/60">
+                Ringkasan pendapatan bersih, pesanan selesai, dan pencairan per bulan.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <label htmlFor="recap-year-select" className="text-xs font-semibold text-navy/70">
+              Tahun:
+            </label>
+            <select
+              id="recap-year-select"
+              value={recapYear}
+              onChange={(e) => setRecapYear(Number(e.target.value))}
+              className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-navy focus:outline-none focus:ring-2 focus:ring-primary/20 cursor-pointer"
+            >
+              {yearOptions.map((y) => (
+                <option key={y} value={y}>
+                  {y}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {/* 4 Kartu Ringkasan */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="rounded-2xl border border-slate-100 bg-slate-50/70 p-3.5">
+            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-navy/60">
+              <TrendingUp className="w-3.5 h-3.5 text-emerald-600" />
+              <span>Pendapatan Bersih</span>
+            </div>
+            <p className="text-base md:text-lg font-black text-emerald-600 mt-1">
+              {formatRupiah(recap?.summary.total_net_income ?? 0)}
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-slate-100 bg-slate-50/70 p-3.5">
+            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-navy/60">
+              <Receipt className="w-3.5 h-3.5 text-primary" />
+              <span>Pesanan Selesai</span>
+            </div>
+            <p className="text-base md:text-lg font-black text-navy mt-1">
+              {recap?.summary.total_orders ?? 0} order
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-slate-100 bg-slate-50/70 p-3.5">
+            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-navy/60">
+              <Banknote className="w-3.5 h-3.5 text-amber-600" />
+              <span>Rata-rata/Order</span>
+            </div>
+            <p className="text-base md:text-lg font-black text-navy mt-1">
+              {formatRupiah(recap?.summary.average_per_order ?? 0)}
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-slate-100 bg-slate-50/70 p-3.5">
+            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-navy/60">
+              <ArrowDownCircle className="w-3.5 h-3.5 text-sky-600" />
+              <span>Total Dicairkan</span>
+            </div>
+            <p className="text-base md:text-lg font-black text-sky-700 mt-1">
+              {formatRupiah(recap?.summary.total_withdrawn_amount ?? 0)}
+            </p>
+          </div>
+        </div>
+
+        {/* Grafik Batang SVG Responsif */}
+        {loadingRecap ? (
+          <div className="py-12 flex items-center justify-center text-navy/60 text-xs">
+            <Loader2 className="w-4 h-4 animate-spin mr-2" />
+            Memuat grafik rekap bulanan...
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="inline-flex items-center gap-1.5 font-semibold text-navy/75">
+                  <span className="w-2.5 h-2.5 rounded-xs bg-emerald-500 inline-block" />
+                  Pendapatan Bersih
+                </span>
+                <span className="inline-flex items-center gap-1.5 font-semibold text-navy/75">
+                  <span className="w-2.5 h-2.5 rounded-xs bg-amber-400 inline-block" />
+                  Tertahan
+                </span>
+                <span className="inline-flex items-center gap-1.5 font-semibold text-navy/75">
+                  <span className="w-2.5 h-2.5 rounded-xs bg-sky-500 inline-block" />
+                  Dicairkan
+                </span>
+              </div>
+              <span className="text-navy/50">Arahkan kursor atau klik batang bulan untuk detail</span>
+            </div>
+
+            {(() => {
+              const months = recap?.months ?? [];
+              const maxVal = Math.max(
+                10000,
+                ...months.map((m) =>
+                  Math.max(m.net_income, m.pending_income, m.withdrawn_amount)
+                )
+              );
+              const chartW = 720;
+              const chartH = 230;
+              const padL = 56;
+              const padR = 16;
+              const padT = 16;
+              const padB = 34;
+              const plotW = chartW - padL - padR;
+              const plotH = chartH - padT - padB;
+              const colW = months.length > 0 ? plotW / months.length : plotW / 12;
+              const barW = Math.min(11, Math.max(6, colW * 0.22));
+              const ticks = [0, 0.25, 0.5, 0.75, 1];
+
+              return (
+                <div className="relative w-full overflow-x-auto">
+                  <svg
+                    viewBox={`0 0 ${chartW} ${chartH}`}
+                    className="w-full min-w-[540px] h-auto select-none"
+                    role="img"
+                    aria-label={`Grafik rekap keuangan bulanan tahun ${recapYear}`}
+                  >
+                    {ticks.map((t) => {
+                      const y = padT + plotH * (1 - t);
+                      const val = Math.round(maxVal * t);
+                      const shortVal =
+                        val >= 1000000
+                          ? `${(val / 1000000).toFixed(1)}jt`
+                          : val >= 1000
+                            ? `${Math.round(val / 1000)}rb`
+                            : `${val}`;
+                      return (
+                        <g key={t}>
+                          <line
+                            x1={padL}
+                            y1={y}
+                            x2={chartW - padR}
+                            y2={y}
+                            stroke="#e2e8f0"
+                            strokeDasharray={t === 0 ? undefined : "3 3"}
+                            strokeWidth="1"
+                          />
+                          <text
+                            x={padL - 8}
+                            y={y + 3}
+                            textAnchor="end"
+                            className="fill-slate-400 text-[10px] font-medium"
+                          >
+                            {shortVal}
+                          </text>
+                        </g>
+                      );
+                    })}
+
+                    {months.map((m, idx) => {
+                      const centerX = padL + colW * idx + colW / 2;
+                      const netH = (m.net_income / maxVal) * plotH;
+                      const pendH = (m.pending_income / maxVal) * plotH;
+                      const wdH = (m.withdrawn_amount / maxVal) * plotH;
+                      const isSelected = activeMonth?.month === m.month;
+
+                      return (
+                        <g
+                          key={m.month}
+                          className="cursor-pointer"
+                          onMouseEnter={() => setActiveMonth(m)}
+                          onClick={() => setActiveMonth(m)}
+                        >
+                          <rect
+                            x={padL + colW * idx + 2}
+                            y={padT}
+                            width={colW - 4}
+                            height={plotH}
+                            rx={6}
+                            fill={isSelected ? "#f1f5f9" : "transparent"}
+                          />
+                          <rect
+                            x={centerX - barW * 1.5 - 2}
+                            y={padT + plotH - netH}
+                            width={barW}
+                            height={Math.max(netH, m.net_income > 0 ? 3 : 0)}
+                            rx={3}
+                            fill="#10b981"
+                          />
+                          <rect
+                            x={centerX - barW * 0.5}
+                            y={padT + plotH - pendH}
+                            width={barW}
+                            height={Math.max(pendH, m.pending_income > 0 ? 3 : 0)}
+                            rx={3}
+                            fill="#fbbf24"
+                          />
+                          <rect
+                            x={centerX + barW * 0.5 + 2}
+                            y={padT + plotH - wdH}
+                            width={barW}
+                            height={Math.max(wdH, m.withdrawn_amount > 0 ? 3 : 0)}
+                            rx={3}
+                            fill="#0ea5e9"
+                          />
+                          <text
+                            x={centerX}
+                            y={chartH - 12}
+                            textAnchor="middle"
+                            className={`text-[11px] font-bold ${
+                              isSelected ? "fill-navy" : "fill-slate-500"
+                            }`}
+                          >
+                            {m.label}
+                          </text>
+                        </g>
+                      );
+                    })}
+                  </svg>
+                </div>
+              );
+            })()}
+
+            {activeMonth && (
+              <div className="rounded-2xl bg-slate-50 border border-slate-200 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+                <div>
+                  <p className="font-black text-navy">
+                    {activeMonth.label} {recapYear} ({activeMonth.month})
+                  </p>
+                  <p className="text-[11px] text-navy/60">
+                    {activeMonth.total_orders} pesanan selesai
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-4">
+                  <div>
+                    <span className="text-[10px] text-navy/55 block">Pendapatan Bersih</span>
+                    <span className="font-bold text-emerald-600">
+                      {formatRupiah(activeMonth.net_income)}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] text-navy/55 block">Tertahan</span>
+                    <span className="font-bold text-amber-600">
+                      {formatRupiah(activeMonth.pending_income)}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] text-navy/55 block">Dicairkan</span>
+                    <span className="font-bold text-sky-700">
+                      {formatRupiah(activeMonth.withdrawn_amount)}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </section>
 
       {/* Rekening & Tarik Saldo */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">

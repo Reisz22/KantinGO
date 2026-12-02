@@ -11,6 +11,7 @@ use App\Models\Order;
 use App\Models\User;
 use App\Models\Wallet;
 use App\Models\Warung;
+use App\Models\Withdrawal;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Laravel\Sanctum\Sanctum;
@@ -182,5 +183,117 @@ class PartnerCrudTest extends TestCase
             'price' => 10000,
         ])->assertStatus(403);
         $this->getJson('/api/v1/partner/wallet')->assertStatus(403);
+        $this->getJson('/api/v1/partner/wallet/monthly-recap')->assertStatus(403);
+    }
+
+    public function test_partner_monthly_recap_returns_12_months_and_isolates_partners(): void
+    {
+        [$ownerA, $warungA] = $this->createPartner('approved');
+        [$ownerB, $warungB] = $this->createPartner('approved');
+        $customer = User::factory()->create();
+
+        $year = 2026;
+        $janCompletedAt = \Carbon\Carbon::create($year, 1, 15, 10, 0, 0);
+        $marCreatedAt = \Carbon\Carbon::create($year, 3, 20, 12, 0, 0);
+        $prevYearAt = \Carbon\Carbon::create($year - 1, 12, 10, 10, 0, 0);
+
+        // Owner A: 1 completed order in Jan (subtotal 25000, discount 5000 => net 20000)
+        Order::factory()->create([
+            'user_id' => $customer->id,
+            'warung_id' => $warungA->id,
+            'status' => Order::STATUS_SELESAI,
+            'subtotal' => 25000,
+            'discount' => 5000,
+            'service_fee' => 1500,
+            'total' => 21500,
+            'completed_at' => $janCompletedAt,
+            'created_at' => $janCompletedAt,
+        ]);
+
+        // Owner A: 1 active/pending order in Mar (subtotal 15000 => pending 15000)
+        Order::factory()->create([
+            'user_id' => $customer->id,
+            'warung_id' => $warungA->id,
+            'status' => Order::STATUS_DIPROSES,
+            'subtotal' => 15000,
+            'discount' => 0,
+            'service_fee' => 1500,
+            'total' => 16500,
+            'created_at' => $marCreatedAt,
+        ]);
+
+        // Owner A: 1 completed order in previous year (must not appear in ?year=2026)
+        Order::factory()->create([
+            'user_id' => $customer->id,
+            'warung_id' => $warungA->id,
+            'status' => Order::STATUS_SELESAI,
+            'subtotal' => 99000,
+            'discount' => 0,
+            'service_fee' => 1500,
+            'total' => 100500,
+            'completed_at' => $prevYearAt,
+            'created_at' => $prevYearAt,
+        ]);
+
+        // Owner A: 1 successful withdrawal in Jan (12000)
+        $wd = Withdrawal::create([
+            'user_id' => $ownerA->id,
+            'amount' => 12000,
+            'bank_name' => 'BCA',
+            'account_number_masked' => '******7890',
+            'account_holder' => 'Owner A',
+            'status' => Withdrawal::STATUS_SUCCESS,
+            'reference' => 'WD-TEST-JAN',
+        ]);
+        $wd->created_at = $janCompletedAt;
+        $wd->save();
+
+        // Owner B: 1 completed order in Jan (50000) — must NOT leak into Owner A's recap (IDOR check)
+        Order::factory()->create([
+            'user_id' => $customer->id,
+            'warung_id' => $warungB->id,
+            'status' => Order::STATUS_SELESAI,
+            'subtotal' => 50000,
+            'discount' => 0,
+            'service_fee' => 1500,
+            'total' => 51500,
+            'completed_at' => $janCompletedAt,
+            'created_at' => $janCompletedAt,
+        ]);
+
+        Sanctum::actingAs($ownerA);
+        $res = $this->getJson("/api/v1/partner/wallet/monthly-recap?year={$year}")
+            ->assertStatus(200)
+            ->assertJsonPath('data.year', $year)
+            ->assertJsonCount(12, 'data.months')
+            ->assertJsonPath('data.summary.total_net_income', 20000)
+            ->assertJsonPath('data.summary.total_pending_income', 15000)
+            ->assertJsonPath('data.summary.total_withdrawn_amount', 12000)
+            ->assertJsonPath('data.summary.total_orders', 1)
+            ->assertJsonPath('data.summary.average_per_order', 20000);
+
+        $months = $res->json('data.months');
+        $this->assertSame('2026-01', $months[0]['month']);
+        $this->assertSame('Jan', $months[0]['label']);
+        $this->assertSame(20000, $months[0]['net_income']);
+        $this->assertSame(12000, $months[0]['withdrawn_amount']);
+        $this->assertSame(1, $months[0]['total_orders']);
+
+        $this->assertSame('2026-03', $months[2]['month']);
+        $this->assertSame('Mar', $months[2]['label']);
+        $this->assertSame(15000, $months[2]['pending_income']);
+
+        // Owner B sees only their own 50000
+        Sanctum::actingAs($ownerB);
+        $this->getJson("/api/v1/partner/wallet/monthly-recap?year={$year}")
+            ->assertStatus(200)
+            ->assertJsonPath('data.summary.total_net_income', 50000)
+            ->assertJsonPath('data.summary.total_withdrawn_amount', 0)
+            ->assertJsonPath('data.summary.total_orders', 1);
+
+        // Customer cannot access partner monthly recap
+        Sanctum::actingAs($customer);
+        $this->getJson("/api/v1/partner/wallet/monthly-recap?year={$year}")
+            ->assertStatus(403);
     }
 }

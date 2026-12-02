@@ -114,6 +114,7 @@ Route::prefix('partner')->middleware(['auth:sanctum', 'approved.partner'])->grou
     Route::patch('/orders/{order}/status', [PartnerOrderController::class, 'updateStatus']);
 
     Route::get('/wallet', [PartnerWalletController::class, 'show']);
+    Route::get('/wallet/monthly-recap', [PartnerWalletController::class, 'monthlyRecap']);
     Route::put('/bank-account', [PartnerWalletController::class, 'updateBankAccount']);
     Route::post('/withdrawals', [PartnerWalletController::class, 'withdraw']);
     Route::get('/withdrawals', [PartnerWalletController::class, 'withdrawals']);

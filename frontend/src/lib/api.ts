@@ -1211,7 +1211,34 @@ export const partnerApi = {
     );
     return { items: res.data || [], meta: res.meta };
   },
+  async getMonthlyRecap(year: number) {
+    const res = await apiFetch<{
+      data: PartnerMonthlyRecapData;
+    }>(`/partner/wallet/monthly-recap?year=${year}`);
+    return res.data;
+  },
 };
+
+export interface PartnerMonthlyRecapMonth {
+  month: string;
+  label: string;
+  net_income: number;
+  pending_income: number;
+  withdrawn_amount: number;
+  total_orders: number;
+}
+
+export interface PartnerMonthlyRecapData {
+  year: number;
+  summary: {
+    total_net_income: number;
+    total_pending_income: number;
+    total_withdrawn_amount: number;
+    total_orders: number;
+    average_per_order: number;
+  };
+  months: PartnerMonthlyRecapMonth[];
+}
 
 export interface AdminPartnerApplication {
   id: number;
