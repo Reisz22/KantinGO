@@ -125,22 +125,6 @@ export default function Status() {
               Status Pesanan
             </h1>
           </div>
-
-          {/* Tombol DEMO Mini di Header */}
-          <button
-            type="button"
-            onClick={handleDemoAdvance}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-lime hover:bg-yellow-300 text-navy text-xs font-extrabold shadow-sm active:scale-95 transition-all cursor-pointer border border-lime/40"
-            title="Simulasikan kemajuan pesanan dari diproses ke siap"
-          >
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>DEMO: Siapkan</span>
-            {counts.diproses > 0 && (
-              <span className="w-4 h-4 rounded-full bg-navy text-lime text-[10px] flex items-center justify-center font-bold">
-                {counts.diproses}
-              </span>
-            )}
-          </button>
         </div>
       </header>
 
