@@ -157,8 +157,8 @@ export default function Checkout() {
   const [selectedVoucher, setSelectedVoucher] = useState<Voucher | null>(null);
   const [isVoucherModalOpen, setIsVoucherModalOpen] = useState<boolean>(false);
 
-  // Biaya layanan aplikasi
-  const serviceFee = items.length > 0 ? 1000 : 0;
+  // Biaya layanan / admin aplikasi
+  const serviceFee = items.length > 0 ? 1500 : 0;
 
   // Hitung diskon voucher
   const discountAmount = useMemo(() => {

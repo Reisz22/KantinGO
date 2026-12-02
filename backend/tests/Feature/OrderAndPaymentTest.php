@@ -99,16 +99,16 @@ class OrderAndPaymentTest extends TestCase
             ->assertJsonPath('data.status', 'menunggu_pembayaran')
             ->assertJsonPath('data.subtotal', 42000)
             ->assertJsonPath('data.discount', 5000)
-            ->assertJsonPath('data.service_fee', 1000)
-            ->assertJsonPath('data.total', 38000);
+            ->assertJsonPath('data.service_fee', 1500)
+            ->assertJsonPath('data.total', 38500);
 
         $this->assertDatabaseHas('orders', [
             'user_id' => $customer->id,
             'warung_id' => $warung->id,
             'subtotal' => 42000,
             'discount' => 5000,
-            'service_fee' => 1000,
-            'total' => 38000,
+            'service_fee' => 1500,
+            'total' => 38500,
             'status' => 'menunggu_pembayaran',
         ]);
     }

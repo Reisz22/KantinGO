@@ -271,7 +271,7 @@ function getInitialOrders(): Order[] {
           voucher: o.voucher || null,
           subtotal: o.subtotal || o.total || 18000,
           diskon: o.diskon || 0,
-          biayaLayanan: o.biayaLayanan ?? 1000,
+          biayaLayanan: o.biayaLayanan ?? 1500,
           total: o.total || 18000,
           dibuatPada: o.createdAt || o.dibuatPada || new Date().toISOString(),
           status: (o.status as OrderStatus) || "diproses",

@@ -70,22 +70,28 @@ class WalletAndPayoutTest extends TestCase
 
     public function test_full_wallet_flow_with_fee_release_withdrawal_and_reconcile(): void
     {
-        config(['wallet.platform_fee_percent' => 10]);
-
         $customer = User::factory()->create();
         $partner = User::factory()->warungOwner()->create();
         $warung = $this->createApprovedWarung($partner);
 
         ['order' => $order] = $this->createPaidOrderForWarung($warung, $customer, 29000);
 
-        $this->assertSame(30000, $order->total);
+        $this->assertSame(1500, $order->service_fee);
+        $this->assertSame(30500, $order->total);
 
         $platformWallet = Wallet::where('type', 'platform')->firstOrFail();
         $partnerWallet = Wallet::where('type', 'partner')->where('user_id', $partner->id)->firstOrFail();
 
-        $this->assertSame(30000, $platformWallet->available_balance);
-        $this->assertSame(27000, $partnerWallet->pending_balance);
+        $this->assertSame(1500, $platformWallet->available_balance);
+        $this->assertSame(29000, $partnerWallet->pending_balance);
         $this->assertSame(0, $partnerWallet->available_balance);
+
+        $this->assertDatabaseHas('wallet_transactions', [
+            'wallet_id' => $platformWallet->id,
+            'type' => 'fee',
+            'amount' => 1500,
+            'order_id' => $order->id,
+        ]);
 
         Sanctum::actingAs($partner);
         $this->patchJson("/api/v1/orders/{$order->id}/status", ['status' => 'siap'])->assertStatus(200);
@@ -95,7 +101,7 @@ class WalletAndPayoutTest extends TestCase
 
         $partnerWallet->refresh();
         $this->assertSame(0, $partnerWallet->pending_balance);
-        $this->assertSame(27000, $partnerWallet->available_balance);
+        $this->assertSame(29000, $partnerWallet->available_balance);
 
         Sanctum::actingAs($partner);
         $this->putJson('/api/v1/partner/bank-account', [
@@ -115,7 +121,7 @@ class WalletAndPayoutTest extends TestCase
             ->assertJsonPath('data.status', 'success');
 
         $partnerWallet->refresh();
-        $this->assertSame(12000, $partnerWallet->available_balance);
+        $this->assertSame(14000, $partnerWallet->available_balance);
 
         $this->artisan('wallet:reconcile')->assertExitCode(0);
     }
@@ -150,7 +156,7 @@ class WalletAndPayoutTest extends TestCase
             ->assertStatus(422);
 
         $wallet = Wallet::where('user_id', $partner->id)->firstOrFail();
-        $this->assertSame(20000, $wallet->available_balance);
+        $this->assertSame(19000, $wallet->available_balance);
     }
 
     public function test_duplicate_withdrawal_with_idempotency_key_deducts_once(): void
@@ -238,13 +244,13 @@ class WalletAndPayoutTest extends TestCase
 
     public function test_cancel_paid_order_reverses_pending_and_records_refund(): void
     {
-        config(['wallet.platform_fee_percent' => 10]);
-
         $customer = User::factory()->create();
         $partner = User::factory()->warungOwner()->create();
         $warung = $this->createApprovedWarung($partner);
 
-        ['order' => $order, 'payment' => $payment] = $this->createPaidOrderForWarung($warung, $customer, 29000);
+        ['order' => $order, 'payment' => $payment] = $this->createPaidOrderForWarung($warung, $customer, 10000);
+
+        $this->assertSame(11500, $order->total);
 
         Sanctum::actingAs($customer);
         $this->postJson("/api/v1/orders/{$order->id}/cancel")
@@ -264,14 +270,14 @@ class WalletAndPayoutTest extends TestCase
         $this->assertDatabaseHas('wallet_transactions', [
             'wallet_id' => $partnerWallet->id,
             'type' => 'refund',
-            'amount' => 27000,
+            'amount' => 10000,
             'order_id' => $order->id,
         ]);
 
         $this->assertDatabaseHas('wallet_transactions', [
             'wallet_id' => $platformWallet->id,
             'type' => 'refund',
-            'amount' => 30000,
+            'amount' => 1500,
             'order_id' => $order->id,
         ]);
 

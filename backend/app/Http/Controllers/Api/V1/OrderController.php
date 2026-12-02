@@ -243,7 +243,7 @@ class OrderController extends Controller
                     }
                 }
 
-                $serviceFee = Order::SERVICE_FEE;
+                $serviceFee = (int) config('wallet.admin_fee', Order::SERVICE_FEE);
                 $total = max(0, $subtotal - $discount + $serviceFee);
 
                 $order = Order::create([

@@ -29,7 +29,7 @@ export default function CheckoutSuccess() {
   const total = orderState?.total || 18000;
   const subtotal = orderState?.subtotal || total;
   const diskon = orderState?.discountAmount || 0;
-  const biayaLayanan = orderState?.serviceFee ?? 1000;
+  const biayaLayanan = orderState?.serviceFee ?? 1500;
   const voucher = orderState?.voucher || null;
   const items = orderState?.items || [];
 

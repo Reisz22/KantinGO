@@ -81,23 +81,24 @@ class WalletService
             }
 
             $total = (int) $order->total;
-            $feePercent = max(0.0, (float) config('wallet.platform_fee_percent', 0));
-            $fee = (int) floor($total * $feePercent / 100);
-            $partnerShare = max(0, $total - $fee);
+            $adminFee = min($total, max(0, (int) $order->service_fee));
+            $partnerShare = max(0, $total - $adminFee);
 
             $platformWallet = $this->getOrCreatePlatformWallet();
-            $platformWallet->available_balance += $total;
-            $platformWallet->save();
+            if ($adminFee > 0) {
+                $platformWallet->available_balance += $adminFee;
+                $platformWallet->save();
 
-            WalletTransaction::create([
-                'wallet_id' => $platformWallet->id,
-                'type' => WalletTransaction::TYPE_PAYMENT_IN,
-                'amount' => $total,
-                'balance_after' => $platformWallet->pending_balance + $platformWallet->available_balance,
-                'order_id' => $order->id,
-                'withdrawal_id' => null,
-                'reference' => 'WTX-'.strtoupper(bin2hex(random_bytes(10))),
-            ]);
+                WalletTransaction::create([
+                    'wallet_id' => $platformWallet->id,
+                    'type' => WalletTransaction::TYPE_FEE,
+                    'amount' => $adminFee,
+                    'balance_after' => $platformWallet->pending_balance + $platformWallet->available_balance,
+                    'order_id' => $order->id,
+                    'withdrawal_id' => null,
+                    'reference' => 'WTX-'.strtoupper(bin2hex(random_bytes(10))),
+                ]);
+            }
 
             $partnerWallet = $this->getOrCreatePartnerWallet($warung->owner_id);
             $partnerWallet->pending_balance += $partnerShare;
@@ -191,13 +192,14 @@ class WalletService
                     ]);
                 }
 
-                $paymentInTx = WalletTransaction::where('order_id', $order->id)
-                    ->where('type', WalletTransaction::TYPE_PAYMENT_IN)
+                $platformTx = WalletTransaction::where('order_id', $order->id)
+                    ->whereIn('type', [WalletTransaction::TYPE_PAYMENT_IN, WalletTransaction::TYPE_FEE])
+                    ->whereHas('wallet', fn ($q) => $q->where('type', Wallet::TYPE_PLATFORM))
                     ->first();
 
-                if ($paymentInTx) {
-                    $platformWallet = Wallet::where('id', $paymentInTx->wallet_id)->lockForUpdate()->firstOrFail();
-                    $platformAmount = (int) $paymentInTx->amount;
+                if ($platformTx) {
+                    $platformWallet = Wallet::where('id', $platformTx->wallet_id)->lockForUpdate()->firstOrFail();
+                    $platformAmount = (int) $platformTx->amount;
 
                     if ($platformWallet->available_balance < $platformAmount) {
                         throw new RuntimeException('Saldo platform tidak mencukupi untuk refund.');

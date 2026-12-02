@@ -13,7 +13,7 @@ class Order extends Model
 {
     use HasFactory, SoftDeletes;
 
-    public const SERVICE_FEE = 1000;
+    public const SERVICE_FEE = 1500;
 
     public const STATUS_MENUNGGU_PEMBAYARAN = 'menunggu_pembayaran';
 

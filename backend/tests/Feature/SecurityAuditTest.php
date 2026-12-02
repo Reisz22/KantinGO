@@ -175,7 +175,7 @@ class SecurityAuditTest extends TestCase
             ->assertStatus(200);
 
         $wallet = Wallet::where('user_id', $partner->id)->firstOrFail();
-        $this->assertSame(15000, $wallet->available_balance);
+        $this->assertSame(14000, $wallet->available_balance);
 
         $this->artisan('wallet:reconcile')->assertExitCode(0);
 
