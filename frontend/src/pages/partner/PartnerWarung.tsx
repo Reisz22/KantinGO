@@ -10,8 +10,8 @@ import {
   Store,
   Timer,
 } from "lucide-react";
-import { partnerApi } from "../../lib/api";
-import { getAuthUser } from "../../lib/auth";
+import { partnerApi, resolveImageUrl } from "../../lib/api";
+import { ApiError, getAuthUser } from "../../lib/auth";
 
 const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
@@ -28,6 +28,7 @@ export default function PartnerWarung() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [successMsg, setSuccessMsg] = useState("");
 
   const loadWarung = useCallback(async () => {
@@ -40,7 +41,7 @@ export default function PartnerWarung() {
       setOpeningHours(w.opening_hours || "");
       setLocation(w.location || "");
       setEstimatedMinutes(String(w.estimated_minutes ?? 10));
-      setPhotoPreview(w.logo_path || "");
+      setPhotoPreview(resolveImageUrl(w.logo_path));
     } catch (err: any) {
       setError(err?.message || "Gagal memuat profil warung.");
     } finally {
@@ -70,9 +71,12 @@ export default function PartnerWarung() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     setError("");
+    setFieldErrors({});
     setSuccessMsg("");
     if (!name.trim()) {
+      setFieldErrors({ name: "Nama warung wajib diisi." });
       setError("Nama warung wajib diisi.");
       return;
     }
@@ -88,6 +92,13 @@ export default function PartnerWarung() {
       });
       setSuccessMsg("Profil warung berhasil diperbarui.");
     } catch (err: any) {
+      if (err instanceof ApiError && err.status === 422 && err.errors) {
+        const mapped: Record<string, string> = {};
+        for (const [k, msgs] of Object.entries(err.errors)) {
+          if (Array.isArray(msgs) && msgs.length > 0) mapped[k] = msgs[0];
+        }
+        setFieldErrors(mapped);
+      }
       setError(err?.message || "Gagal memperbarui profil warung.");
     } finally {
       setSaving(false);
@@ -247,6 +258,9 @@ export default function PartnerWarung() {
                     onChange={(e) => setName(e.target.value)}
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-primary"
                   />
+                  {fieldErrors.name && (
+                    <p className="text-[11px] text-rose-600 mt-1 font-medium">{fieldErrors.name}</p>
+                  )}
                 </div>
 
                 <div>
@@ -260,6 +274,9 @@ export default function PartnerWarung() {
                     placeholder="Ceritakan menu andalan atau keunggulan warung Anda..."
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-primary"
                   />
+                  {fieldErrors.description && (
+                    <p className="text-[11px] text-rose-600 mt-1 font-medium">{fieldErrors.description}</p>
+                  )}
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
@@ -274,6 +291,9 @@ export default function PartnerWarung() {
                       placeholder="08:00 - 17:00"
                       className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-primary"
                     />
+                    {fieldErrors.opening_hours && (
+                      <p className="text-[11px] text-rose-600 mt-1 font-medium">{fieldErrors.opening_hours}</p>
+                    )}
                   </div>
 
                   <div>
@@ -288,6 +308,9 @@ export default function PartnerWarung() {
                       onChange={(e) => setEstimatedMinutes(e.target.value)}
                       className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-primary"
                     />
+                    {fieldErrors.estimated_minutes && (
+                      <p className="text-[11px] text-rose-600 mt-1 font-medium">{fieldErrors.estimated_minutes}</p>
+                    )}
                   </div>
                 </div>
 
@@ -302,6 +325,9 @@ export default function PartnerWarung() {
                     placeholder="Contoh: Kios No. 3, Kantin Teknik"
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-primary"
                   />
+                  {fieldErrors.location && (
+                    <p className="text-[11px] text-rose-600 mt-1 font-medium">{fieldErrors.location}</p>
+                  )}
                 </div>
 
                 <button

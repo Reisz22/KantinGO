@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\V1\CategoryController;
 use App\Http\Controllers\Api\V1\CronController;
 use App\Http\Controllers\Api\V1\HealthController;
 use App\Http\Controllers\Api\V1\HomeController;
+use App\Http\Controllers\Api\V1\MediaController;
 use App\Http\Controllers\Api\V1\MenuController;
 use App\Http\Controllers\Api\V1\NotificationController;
 use App\Http\Controllers\Api\V1\OrderController;
@@ -23,6 +24,7 @@ use App\Http\Controllers\Api\V1\WarungController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/health', HealthController::class);
+Route::get('/media/{id}', [MediaController::class, 'show'])->whereUuid('id');
 Route::get('/home', HomeController::class)->middleware('cache.public:vary-auth');
 Route::get('/cron/cleanup-unverified', [CronController::class, 'cleanupUnverified']);
 

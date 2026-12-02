@@ -12,7 +12,6 @@ use App\Services\Media\ImageUploadService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Facades\Storage;
 
 class PartnerMenuController extends Controller
 {
@@ -60,7 +59,7 @@ class PartnerMenuController extends Controller
             'description' => $validated['description'] ?? null,
             'price' => (int) $validated['price'],
             'image_path' => $imagePath,
-            'is_available' => $validated['is_available'] ?? true,
+            'is_available' => $request->has('is_available') ? $request->boolean('is_available') : true,
         ]);
 
         return response()->json([
@@ -90,12 +89,15 @@ class PartnerMenuController extends Controller
         if ($request->hasFile('image')) {
             $oldPath = $menu->image_path;
             $menu->image_path = $imageUploadService->storeMenuImage($request->file('image'));
-            if ($oldPath && Storage::disk('public')->exists($oldPath)) {
-                Storage::disk('public')->delete($oldPath);
-            }
+            $imageUploadService->deleteByPath($oldPath);
         }
 
-        $menu->fill(collect($validated)->except('image')->all());
+        $payload = collect($validated)->except('image')->all();
+        if (array_key_exists('is_available', $payload)) {
+            $payload['is_available'] = $request->boolean('is_available');
+        }
+
+        $menu->fill($payload);
         $menu->save();
 
         return response()->json([
@@ -105,13 +107,11 @@ class PartnerMenuController extends Controller
         ]);
     }
 
-    public function destroy(Menu $menu): JsonResponse
+    public function destroy(Menu $menu, ImageUploadService $imageUploadService): JsonResponse
     {
         Gate::authorize('delete', $menu);
 
-        if ($menu->image_path && Storage::disk('public')->exists($menu->image_path)) {
-            Storage::disk('public')->delete($menu->image_path);
-        }
+        $imageUploadService->deleteByPath($menu->image_path);
 
         $menu->delete();
 
