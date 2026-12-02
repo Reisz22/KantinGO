@@ -6,6 +6,7 @@ use Illuminate\Bus\Queueable;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
+use Illuminate\Mail\Mailables\Headers;
 use Illuminate\Queue\SerializesModels;
 
 class EmailOtpMail extends Mailable
@@ -21,7 +22,17 @@ class EmailOtpMail extends Mailable
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: 'Kode Verifikasi Email KantinGO',
+            subject: "Kode verifikasi KantinGO: {$this->code}",
+        );
+    }
+
+    public function headers(): Headers
+    {
+        return new Headers(
+            text: [
+                'Auto-Submitted' => 'auto-generated',
+                'X-Auto-Response-Suppress' => 'All',
+            ],
         );
     }
 
@@ -29,6 +40,7 @@ class EmailOtpMail extends Mailable
     {
         return new Content(
             view: 'emails.email-otp',
+            text: 'emails.email-otp-text',
         );
     }
 }
