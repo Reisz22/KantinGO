@@ -12,6 +12,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { partnerApi, type PaginationMeta } from "../../lib/api";
+import { ApiError } from "../../lib/auth";
 import { formatRupiah } from "../../lib/format";
 
 const PAYOUT_MIN_AMOUNT = 10000;
@@ -37,10 +38,12 @@ export default function PartnerWallet() {
   const [accountHolder, setAccountHolder] = useState("");
   const [accountNumber, setAccountNumber] = useState("");
   const [savingBank, setSavingBank] = useState(false);
+  const [bankFieldErrors, setBankFieldErrors] = useState<Record<string, string>>({});
 
   // Form tarik saldo
   const [withdrawAmount, setWithdrawAmount] = useState("");
   const [withdrawing, setWithdrawing] = useState(false);
+  const [withdrawFieldErrors, setWithdrawFieldErrors] = useState<Record<string, string>>({});
   const withdrawLockRef = useRef(false);
   const idempotencyKeyRef = useRef<string>(generateIdempotencyKey());
 
@@ -99,7 +102,9 @@ export default function PartnerWallet() {
 
   const handleSaveBank = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (savingBank) return;
     setError("");
+    setBankFieldErrors({});
     setSuccessMsg("");
     if (!bankName.trim() || !accountHolder.trim() || !accountNumber.trim()) {
       setError("Nama bank, nama pemilik, dan nomor rekening wajib diisi.");
@@ -117,6 +122,13 @@ export default function PartnerWallet() {
       setAccountNumber("");
       setSuccessMsg("Rekening bank berhasil disimpan.");
     } catch (err: any) {
+      if (err instanceof ApiError && err.status === 422 && err.errors) {
+        const mapped: Record<string, string> = {};
+        for (const [k, msgs] of Object.entries(err.errors)) {
+          if (Array.isArray(msgs) && msgs.length > 0) mapped[k] = msgs[0];
+        }
+        setBankFieldErrors(mapped);
+      }
       setError(err?.message || "Gagal menyimpan rekening bank.");
     } finally {
       setSavingBank(false);
@@ -128,6 +140,7 @@ export default function PartnerWallet() {
     if (withdrawLockRef.current || withdrawing) return;
 
     setError("");
+    setWithdrawFieldErrors({});
     setSuccessMsg("");
 
     if (!bankAccount) {
@@ -156,6 +169,13 @@ export default function PartnerWallet() {
       setTxPage(1);
       setWdPage(1);
     } catch (err: any) {
+      if (err instanceof ApiError && err.status === 422 && err.errors) {
+        const mapped: Record<string, string> = {};
+        for (const [k, msgs] of Object.entries(err.errors)) {
+          if (Array.isArray(msgs) && msgs.length > 0) mapped[k] = msgs[0];
+        }
+        setWithdrawFieldErrors(mapped);
+      }
       setError(err?.message || "Gagal memproses penarikan saldo.");
     } finally {
       withdrawLockRef.current = false;
@@ -248,6 +268,9 @@ export default function PartnerWallet() {
               placeholder="Contoh: BCA / BRI / Mandiri"
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-primary"
             />
+            {bankFieldErrors.bank_name && (
+              <p className="text-[11px] text-rose-600 mt-1 font-medium">{bankFieldErrors.bank_name}</p>
+            )}
           </div>
 
           <div>
@@ -262,6 +285,9 @@ export default function PartnerWallet() {
               placeholder="Sesuai buku tabungan"
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-primary"
             />
+            {bankFieldErrors.account_holder && (
+              <p className="text-[11px] text-rose-600 mt-1 font-medium">{bankFieldErrors.account_holder}</p>
+            )}
           </div>
 
           <div>
@@ -280,6 +306,9 @@ export default function PartnerWallet() {
               }
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-primary"
             />
+            {bankFieldErrors.account_number && (
+              <p className="text-[11px] text-rose-600 mt-1 font-medium">{bankFieldErrors.account_number}</p>
+            )}
           </div>
 
           <button
@@ -321,6 +350,9 @@ export default function PartnerWallet() {
                 placeholder="10000"
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-primary"
               />
+              {withdrawFieldErrors.amount && (
+                <p className="text-[11px] text-rose-600 mt-1 font-medium">{withdrawFieldErrors.amount}</p>
+              )}
             </div>
           </div>
 

@@ -56,6 +56,7 @@ export default function PartnerOrders() {
   }, [fetchOrders]);
 
   const handleMarkReady = async (orderId: number | string) => {
+    if (updatingId !== null) return;
     setUpdatingId(orderId);
     setError("");
     try {

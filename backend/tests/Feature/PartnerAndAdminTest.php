@@ -130,7 +130,8 @@ class PartnerAndAdminTest extends TestCase
 
         $imagePath = $menuRes->json('data.image_path');
         $this->assertNotNull($imagePath);
-        Storage::disk('public')->assertExists($imagePath);
+        $this->assertStringStartsWith('/api/v1/media/', $imagePath);
+        $this->get($imagePath)->assertStatus(200);
 
         $menuId = $menuRes->json('data.id');
 

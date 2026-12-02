@@ -9,7 +9,8 @@ import {
   UtensilsCrossed,
   X,
 } from "lucide-react";
-import { categoriesApi, partnerApi } from "../../lib/api";
+import { categoriesApi, partnerApi, resolveImageUrl } from "../../lib/api";
+import { ApiError } from "../../lib/auth";
 import { formatRupiah } from "../../lib/format";
 
 const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
@@ -40,6 +41,7 @@ export default function PartnerMenus() {
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState<string>("");
   const [formError, setFormError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
 
   // Add-ons state
@@ -87,6 +89,7 @@ export default function PartnerMenus() {
     setExistingAddons([]);
     setPendingAddons([]);
     setFormError("");
+    setFieldErrors({});
     setModalOpen(true);
   };
 
@@ -97,9 +100,10 @@ export default function PartnerMenus() {
     setCategoryId(String(menu.category_id || categories[0]?.id || ""));
     setDescription(menu.description || "");
     setImageFile(null);
-    setImagePreview(menu.image_path || "");
+    setImagePreview(resolveImageUrl(menu.image_path));
     setPendingAddons([]);
     setFormError("");
+    setFieldErrors({});
     setModalOpen(true);
 
     try {
@@ -183,18 +187,23 @@ export default function PartnerMenus() {
 
   const handleSaveMenu = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     setFormError("");
+    setFieldErrors({});
 
     const numericPrice = Number(price);
     if (!name.trim()) {
+      setFieldErrors({ name: "Nama menu wajib diisi." });
       setFormError("Nama menu wajib diisi.");
       return;
     }
     if (!categoryId) {
+      setFieldErrors({ category_id: "Kategori menu wajib dipilih." });
       setFormError("Kategori menu wajib dipilih.");
       return;
     }
     if (!Number.isInteger(numericPrice) || numericPrice < 1000) {
+      setFieldErrors({ price: "Harga menu minimal Rp 1.000 (bilangan bulat)." });
       setFormError("Harga menu minimal Rp 1.000 (bilangan bulat).");
       return;
     }
@@ -231,6 +240,13 @@ export default function PartnerMenus() {
       setModalOpen(false);
       await loadData();
     } catch (err: any) {
+      if (err instanceof ApiError && err.status === 422 && err.errors) {
+        const mapped: Record<string, string> = {};
+        for (const [k, msgs] of Object.entries(err.errors)) {
+          if (Array.isArray(msgs) && msgs.length > 0) mapped[k] = msgs[0];
+        }
+        setFieldErrors(mapped);
+      }
       setFormError(err?.message || "Gagal menyimpan menu.");
     } finally {
       setSaving(false);
@@ -238,6 +254,7 @@ export default function PartnerMenus() {
   };
 
   const handleToggleAvailability = async (menu: any) => {
+    if (togglingId === menu.id) return;
     setTogglingId(menu.id);
     setError("");
     try {
@@ -255,7 +272,7 @@ export default function PartnerMenus() {
   };
 
   const handleConfirmDelete = async () => {
-    if (!deleteTarget) return;
+    if (!deleteTarget || deleting) return;
     setDeleting(true);
     try {
       await partnerApi.deleteMenu(deleteTarget.id);
@@ -321,7 +338,7 @@ export default function PartnerMenus() {
               <div className="w-20 h-20 rounded-xl bg-slate-100 overflow-hidden shrink-0 flex items-center justify-center">
                 {menu.image_path ? (
                   <img
-                    src={menu.image_path}
+                    src={resolveImageUrl(menu.image_path)}
                     alt={menu.name}
                     className="w-full h-full object-cover"
                   />
@@ -426,6 +443,9 @@ export default function PartnerMenus() {
                   placeholder="Contoh: Nasi Goreng Spesial"
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-primary"
                 />
+                {fieldErrors.name && (
+                  <p className="text-[11px] text-rose-600 mt-1 font-medium">{fieldErrors.name}</p>
+                )}
               </div>
 
               <div className="grid grid-cols-2 gap-3">
@@ -443,6 +463,9 @@ export default function PartnerMenus() {
                     placeholder="15000"
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-primary"
                   />
+                  {fieldErrors.price && (
+                    <p className="text-[11px] text-rose-600 mt-1 font-medium">{fieldErrors.price}</p>
+                  )}
                 </div>
 
                 <div>
@@ -462,6 +485,9 @@ export default function PartnerMenus() {
                       </option>
                     ))}
                   </select>
+                  {fieldErrors.category_id && (
+                    <p className="text-[11px] text-rose-600 mt-1 font-medium">{fieldErrors.category_id}</p>
+                  )}
                 </div>
               </div>
 
@@ -476,6 +502,9 @@ export default function PartnerMenus() {
                   placeholder="Deskripsi singkat menu..."
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-primary"
                 />
+                {fieldErrors.description && (
+                  <p className="text-[11px] text-rose-600 mt-1 font-medium">{fieldErrors.description}</p>
+                )}
               </div>
 
               <div>
@@ -507,6 +536,9 @@ export default function PartnerMenus() {
                     className="hidden"
                   />
                 </label>
+                {fieldErrors.image && (
+                  <p className="text-[11px] text-rose-600 mt-1 font-medium">{fieldErrors.image}</p>
+                )}
               </div>
 
               {/* Add-on Section */}
