@@ -50,5 +50,11 @@
     "HASH_DRIVER": "bcrypt",
     "HASH_VERIFY": "false",
     "BCRYPT_ROUNDS": "11"
-  }
+  },
+  "crons": [
+    {
+      "path": "/api/v1/cron/cleanup-unverified",
+      "schedule": "0 3 * * *"
+    }
+  ]
 }

@@ -3,11 +3,13 @@
 namespace Tests\Feature;
 
 use App\Models\Canteen;
+use App\Models\EmailOtp;
 use App\Models\User;
 use App\Models\Warung;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\PersonalAccessToken;
@@ -19,6 +21,8 @@ class AuthTest extends TestCase
 
     public function test_customer_can_register_with_strong_password(): void
     {
+        Mail::fake();
+
         $response = $this->postJson('/api/v1/auth/register', [
             'name' => 'Budi Santoso',
             'email' => 'budi@example.com',
@@ -30,23 +34,25 @@ class AuthTest extends TestCase
 
         $response->assertStatus(201)
             ->assertJsonPath('success', true)
-            ->assertJsonPath('data.user.role', 'customer')
+            ->assertJsonPath('data.email', 'bu***@example.com')
+            ->assertJsonPath('data.requires_email_verification', true)
             ->assertJsonStructure([
                 'success',
                 'message',
-                'data' => ['user', 'token', 'expires_at'],
+                'data' => ['email', 'requires_email_verification'],
             ]);
 
         $response->assertHeader('Cache-Control', 'no-store, private');
 
-        $token = PersonalAccessToken::first();
-        $this->assertNotNull($token);
-        $this->assertEquals(['customer:read', 'customer:write'], $token->abilities);
-        $this->assertNotNull($token->expires_at);
+        $this->assertNull(PersonalAccessToken::first());
+        $user = User::where('email', 'budi@example.com')->firstOrFail();
+        $this->assertNull($user->email_verified_at);
+        $this->assertDatabaseHas('email_otps', ['user_id' => $user->id]);
     }
 
     public function test_partner_can_register_and_creates_pending_warung(): void
     {
+        Mail::fake();
         $canteen = Canteen::factory()->create();
 
         $response = $this->postJson('/api/v1/auth/register', [
@@ -61,14 +67,14 @@ class AuthTest extends TestCase
         ]);
 
         $response->assertStatus(201)
-            ->assertJsonPath('data.user.role', 'warung_owner')
-            ->assertJsonPath('data.user.warung.status', 'pending')
-            ->assertJsonPath('data.user.warung.is_open', false);
+            ->assertJsonPath('data.email', 'si***@example.com')
+            ->assertJsonPath('data.requires_email_verification', true);
 
         $this->assertDatabaseHas('warungs', [
             'name' => 'Warung Siti Jaya',
             'canteen_id' => $canteen->id,
             'status' => 'pending',
+            'is_open' => false,
         ]);
     }
 

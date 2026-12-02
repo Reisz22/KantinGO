@@ -5,11 +5,14 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
 use App\Http\Requests\Auth\RegisterRequest;
+use App\Http\Requests\Auth\ResendOtpRequest;
 use App\Http\Requests\Auth\UpdatePasswordRequest;
 use App\Http\Requests\Auth\UpdateProfileRequest;
+use App\Http\Requests\Auth\VerifyEmailRequest;
 use App\Models\User;
 use App\Models\Warung;
 use App\Services\Audit\AuditLogger;
+use App\Services\Auth\EmailOtpService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -24,11 +27,11 @@ class AuthController extends Controller
     private const DUMMY_BCRYPT_HASH = '$2y$11$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
     private const DUMMY_ARGON2ID_HASH = '$argon2id$v=19$m=65536,t=4,p=1$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
 
-    public function register(RegisterRequest $request): JsonResponse
+    public function register(RegisterRequest $request, EmailOtpService $otpService): JsonResponse
     {
         $validated = $request->validated();
 
-        $result = DB::transaction(function () use ($validated) {
+        $user = DB::transaction(function () use ($validated) {
             $role = $validated['role'] === 'partner' ? 'warung_owner' : 'customer';
 
             $user = new User();
@@ -53,21 +56,70 @@ class AuthController extends Controller
                 ]);
             }
 
-            $expiresAt = now()->addHours(12);
-            $token = $user->createToken('auth_token', $this->abilitiesForRole($user->role), $expiresAt);
-
-            return [
-                'user' => $user->role === 'warung_owner' ? $user->load('warung') : $user,
-                'token' => $token->plainTextToken,
-                'expires_at' => $expiresAt->toIso8601String(),
-            ];
+            return $user;
         });
+
+        dispatch(static function () use ($user, $otpService): void {
+            $otpService->generateAndSend($user);
+        })->afterResponse();
 
         return response()->json([
             'success' => true,
-            'message' => 'Registrasi berhasil.',
-            'data' => $result,
+            'message' => 'Registrasi berhasil. Kode verifikasi OTP telah dikirim ke email Anda.',
+            'data' => [
+                'email' => $otpService->maskEmail($user->email),
+                'requires_email_verification' => true,
+            ],
         ], 201);
+    }
+
+    public function verifyEmail(VerifyEmailRequest $request, EmailOtpService $otpService): JsonResponse
+    {
+        $validated = $request->validated();
+        $email = strtolower($validated['email']);
+        $user = User::where('email', $email)->first();
+
+        if (! $user || $user->email_verified_at !== null || ! $otpService->verify($user, $validated['code'])) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Kode OTP tidak valid atau sudah kedaluwarsa.',
+            ], 422);
+        }
+
+        $user->email_verified_at = now();
+        $user->save();
+
+        $user->tokens()->delete();
+
+        $expiresAt = now()->addHours(12);
+        $token = $user->createToken('auth_token', $this->abilitiesForRole($user->role), $expiresAt);
+
+        AuditLogger::logAfterResponse($user->id, 'auth.email_verified', User::class, $user->id, ['role' => $user->role], $request);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Email berhasil diverifikasi.',
+            'data' => [
+                'user' => $user->role === 'warung_owner' ? $user->load('warung') : $user,
+                'token' => $token->plainTextToken,
+                'expires_at' => $expiresAt->toIso8601String(),
+            ],
+        ]);
+    }
+
+    public function resendOtp(ResendOtpRequest $request, EmailOtpService $otpService): JsonResponse
+    {
+        $email = strtolower($request->validated('email'));
+        $user = User::where('email', $email)->first();
+
+        if ($user && $user->email_verified_at === null) {
+            $otpService->resendIfAllowed($user);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Jika email terdaftar dan belum terverifikasi, kode OTP baru telah dikirim.',
+        ]);
     }
 
     public function login(LoginRequest $request): JsonResponse
@@ -110,6 +162,14 @@ class AuthController extends Controller
         }
 
         RateLimiter::clear($lockoutKey);
+
+        if ($user->email_verified_at === null) {
+            return response()->json([
+                'success' => false,
+                'code' => 'email_unverified',
+                'message' => 'Email belum diverifikasi. Silakan verifikasi email terlebih dahulu.',
+            ], 403);
+        }
 
         $user->tokens()->delete();
 

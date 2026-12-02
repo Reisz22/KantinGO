@@ -13,6 +13,7 @@ use App\Models\Wallet;
 use App\Models\Warung;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -22,6 +23,8 @@ class SecurityAuditTest extends TestCase
 
     public function test_role_escalation_via_register_is_blocked(): void
     {
+        Mail::fake();
+
         $this->postJson('/api/v1/auth/register', [
             'name' => 'Attacker',
             'email' => 'attacker@example.com',
@@ -30,7 +33,7 @@ class SecurityAuditTest extends TestCase
             'role' => 'admin',
         ])->assertStatus(422);
 
-        $res = $this->postJson('/api/v1/auth/register', [
+        $this->postJson('/api/v1/auth/register', [
             'name' => 'Normal User',
             'email' => 'normal@example.com',
             'password' => 'StrongPass!123',
@@ -39,8 +42,9 @@ class SecurityAuditTest extends TestCase
             'points' => 999999,
         ])->assertStatus(201);
 
-        $this->assertSame('customer', $res->json('data.user.role'));
-        $this->assertSame(0, $res->json('data.user.points'));
+        $user = User::where('email', 'normal@example.com')->firstOrFail();
+        $this->assertSame('customer', $user->role);
+        $this->assertSame(0, $user->points);
     }
 
     public function test_customer_cannot_access_partner_or_admin_endpoints_and_pending_partner_is_blocked(): void
