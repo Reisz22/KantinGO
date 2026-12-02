@@ -12,20 +12,20 @@ export default function PartnerLayout() {
   return (
     <div className="min-h-dvh bg-surface text-navy font-sans antialiased flex flex-col overflow-x-hidden">
       {/* TopNav untuk desktop (md ke atas) & header ringkas di mobile */}
-      <header className="sticky top-0 z-40 w-full bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-xs">
+      <header className="sticky top-0 z-40 w-full bg-primary text-white border-b border-primary/20 shadow-md">
         <div className="w-full max-w-6xl mx-auto px-4 md:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
           <div className="flex items-center gap-2.5 min-w-0">
-            <img src={logoUrl} alt="KantinGO" className="w-8 h-8 object-contain shrink-0" />
+            <img src={logoUrl} alt="KantinGO" className="w-8 h-8 object-contain shrink-0 bg-white rounded-lg p-0.5" />
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
-                <span className="font-black text-base text-navy tracking-tight truncate">
-                  KantinGO
+                <span className="font-black text-base text-white tracking-tight truncate">
+                  Kantin<span className="text-lime">GO</span>
                 </span>
-                <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-blue-50 text-primary">
+                <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-lime text-navy">
                   Mitra
                 </span>
               </div>
-              <p className="text-[11px] text-navy/55 truncate flex items-center gap-1">
+              <p className="text-[11px] text-white/80 truncate flex items-center gap-1">
                 <Store className="w-3 h-3 shrink-0" />
                 <span className="truncate">{authUser?.warung?.name || "Warung Mitra"}</span>
               </p>
@@ -41,15 +41,19 @@ export default function PartnerLayout() {
                   to={item.to}
                   end={item.end}
                   className={({ isActive }) =>
-                    `inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${
+                    `inline-flex items-center gap-2 px-3.5 py-2 rounded-full text-sm transition-all ${
                       isActive
-                        ? "bg-primary text-white shadow-xs"
-                        : "text-navy/70 hover:bg-slate-100 hover:text-navy"
+                        ? "text-lime bg-white/10 font-semibold"
+                        : "text-white/80 hover:text-white hover:bg-white/5 font-medium"
                     }`
                   }
                 >
-                  <Icon className="w-4 h-4" />
-                  <span>{item.label}</span>
+                  {({ isActive }) => (
+                    <>
+                      <Icon className={`w-4 h-4 ${isActive ? "text-lime" : ""}`} />
+                      <span>{item.label}</span>
+                    </>
+                  )}
                 </NavLink>
               );
             })}
@@ -58,7 +62,7 @@ export default function PartnerLayout() {
           <button
             type="button"
             onClick={handleLogout}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer shrink-0"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full border border-white/20 bg-white/10 text-xs font-bold text-white hover:bg-rose-500/90 hover:border-rose-400 transition-colors cursor-pointer shrink-0"
           >
             <LogOut className="w-4 h-4" />
             <span className="hidden sm:inline">Keluar</span>
