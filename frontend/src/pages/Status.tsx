@@ -4,7 +4,6 @@ import {
   Clock,
   Package,
   Receipt,
-  Sparkles,
   Star,
   Store,
   Utensils,
@@ -32,10 +31,7 @@ const TABS: TabConfig[] = [
 export default function Status() {
   const location = useLocation();
   const navigate = useNavigate();
-  const { orders, advanceOrderDemo } = useOrders();
-
-  // Toast pesan notifikasi demo
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const { orders } = useOrders();
 
   // Tab aktif
   const [activeTab, setActiveTab] = useState<TabKey>(() => {
@@ -83,21 +79,6 @@ export default function Status() {
     return orders.filter((o) => o.status === activeTab);
   }, [orders, activeTab]);
 
-  // Handler demo untuk memajukan order "diproses" -> "siap"
-  const handleDemoAdvance = () => {
-    const advancedId = advanceOrderDemo();
-    if (advancedId) {
-      setToastMessage(`Pesanan #${advancedId} berhasil dimajukan ke 'Sudah Siap'!`);
-      setActiveTab("siap");
-    } else {
-      setToastMessage("Tidak ada pesanan yang sedang diproses untuk dimajukan.");
-    }
-
-    setTimeout(() => {
-      setToastMessage(null);
-    }, 3500);
-  };
-
   // Helper ringkasan menu item (misal "Ayam Geprek x2, +1 lainnya")
   const renderItemSummary = (order: Order) => {
     if (!order.items || order.items.length === 0) {
@@ -127,24 +108,6 @@ export default function Status() {
           </div>
         </div>
       </header>
-
-      {/* Toast Alert Demo */}
-      {toastMessage && (
-        <div className="w-full max-w-6xl mx-auto px-4 md:px-6 lg:px-8 pt-4">
-          <div className="bg-navy text-white text-xs md:text-sm px-4 py-3 rounded-2xl flex items-center justify-between shadow-lg animate-fadeIn border border-white/10">
-            <div className="flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-lime shrink-0" />
-              <span>{toastMessage}</span>
-            </div>
-            <button
-              onClick={() => setToastMessage(null)}
-              className="text-white/60 hover:text-white text-xs font-bold"
-            >
-              Tutup
-            </button>
-          </div>
-        </div>
-      )}
 
       {/* 2. Konten Utama */}
       <main className="w-full max-w-6xl mx-auto px-4 md:px-6 lg:px-8 pt-5 md:pt-8 space-y-6">
