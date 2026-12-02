@@ -42,7 +42,9 @@ export default function Register() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [warungName, setWarungName] = useState("");
   const [canteenId, setCanteenId] = useState("");
-  const [canteens, setCanteens] = useState<Array<{ id: number; name: string }>>([]);
+  const [canteens, setCanteens] = useState<Array<{ id: number; name: string }>>(
+    [],
+  );
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -64,7 +66,7 @@ export default function Register() {
   const passwordChecks = useMemo(() => getPasswordChecks(password), [password]);
   const passedChecksCount = useMemo(
     () => Object.values(passwordChecks).filter(Boolean).length,
-    [passwordChecks]
+    [passwordChecks],
   );
 
   const strengthLabel = useMemo(() => {
@@ -95,7 +97,10 @@ export default function Register() {
 
     if (role === "partner" && !trimmedPhone) {
       errors.phone = "Nomor telepon wajib diisi untuk pendaftaran mitra.";
-    } else if (trimmedPhone && (trimmedPhone.length < 9 || trimmedPhone.length > 20)) {
+    } else if (
+      trimmedPhone &&
+      (trimmedPhone.length < 9 || trimmedPhone.length > 20)
+    ) {
       errors.phone = "Nomor telepon harus antara 9 hingga 20 karakter.";
     }
 
@@ -120,7 +125,8 @@ export default function Register() {
         errors.warung_name = "Nama warung wajib diisi untuk pendaftaran mitra.";
       }
       if (!canteenId) {
-        errors.canteen_id = "Lokasi kantin wajib dipilih untuk pendaftaran mitra.";
+        errors.canteen_id =
+          "Lokasi kantin wajib dipilih untuk pendaftaran mitra.";
       }
     }
 
@@ -155,7 +161,8 @@ export default function Register() {
         password_confirmation: passwordConfirmation,
         role,
         warung_name: role === "partner" ? warungName.trim() : undefined,
-        canteen_id: role === "partner" && canteenId ? Number(canteenId) : undefined,
+        canteen_id:
+          role === "partner" && canteenId ? Number(canteenId) : undefined,
       });
 
       if (res.requires_email_verification || !res.token || !res.user) {
@@ -188,7 +195,9 @@ export default function Register() {
             setError(err.message);
           }
         } else {
-          setError(err.message || "Pendaftaran gagal. Silakan periksa data Anda.");
+          setError(
+            err.message || "Pendaftaran gagal. Silakan periksa data Anda.",
+          );
         }
       } else {
         setError("Terjadi kesalahan jaringan. Silakan coba lagi.");
@@ -202,8 +211,14 @@ export default function Register() {
     <div className="min-h-dvh bg-surface flex items-center justify-center p-4 md:p-8">
       <div className="bg-white rounded-3xl shadow-card p-6 md:p-10 max-w-md w-full">
         <div className="text-center">
-          <img src={logoUrl} alt="KantinGO" className="w-14 h-14 mx-auto mb-3" />
-          <h1 className="text-2xl font-bold text-navy mb-1">Daftar Akun KantinGO</h1>
+          <img
+            src={logoUrl}
+            alt="KantinGO"
+            className="w-14 h-14 mx-auto mb-3"
+          />
+          <h1 className="text-2xl font-bold text-navy mb-1">
+            Daftar Akun KantinGO
+          </h1>
           <p className="text-navy/60 text-xs mb-5">
             Pilih peran akun Anda untuk mulai menggunakan KantinGO.
           </p>
@@ -261,7 +276,10 @@ export default function Register() {
 
         <form onSubmit={handleSubmit} className="space-y-3.5" noValidate>
           <div>
-            <label htmlFor="reg-name" className="block text-xs font-semibold text-navy mb-1">
+            <label
+              htmlFor="reg-name"
+              className="block text-xs font-semibold text-navy mb-1"
+            >
               Nama Lengkap
             </label>
             <input
@@ -279,12 +297,17 @@ export default function Register() {
               }`}
             />
             {fieldErrors.name && (
-              <p className="text-[11px] text-rose-600 mt-1 font-medium">{fieldErrors.name}</p>
+              <p className="text-[11px] text-rose-600 mt-1 font-medium">
+                {fieldErrors.name}
+              </p>
             )}
           </div>
 
           <div>
-            <label htmlFor="reg-email" className="block text-xs font-semibold text-navy mb-1">
+            <label
+              htmlFor="reg-email"
+              className="block text-xs font-semibold text-navy mb-1"
+            >
               Email
             </label>
             <input
@@ -294,7 +317,7 @@ export default function Register() {
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="email@kampus.ac.id"
+              placeholder="anda@gmail.com"
               className={`w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none ${
                 fieldErrors.email
                   ? "border-rose-400 focus:border-rose-500"
@@ -302,12 +325,17 @@ export default function Register() {
               }`}
             />
             {fieldErrors.email && (
-              <p className="text-[11px] text-rose-600 mt-1 font-medium">{fieldErrors.email}</p>
+              <p className="text-[11px] text-rose-600 mt-1 font-medium">
+                {fieldErrors.email}
+              </p>
             )}
           </div>
 
           <div>
-            <label htmlFor="reg-phone" className="block text-xs font-semibold text-navy mb-1">
+            <label
+              htmlFor="reg-phone"
+              className="block text-xs font-semibold text-navy mb-1"
+            >
               Nomor HP {role === "partner" ? "" : "(Opsional)"}
             </label>
             <input
@@ -325,7 +353,9 @@ export default function Register() {
               }`}
             />
             {fieldErrors.phone && (
-              <p className="text-[11px] text-rose-600 mt-1 font-medium">{fieldErrors.phone}</p>
+              <p className="text-[11px] text-rose-600 mt-1 font-medium">
+                {fieldErrors.phone}
+              </p>
             )}
           </div>
 
@@ -393,15 +423,18 @@ export default function Register() {
               <p className="text-[11px] text-navy/65 leading-relaxed flex items-start gap-1.5">
                 <Info className="w-3.5 h-3.5 text-primary shrink-0 mt-0.5" />
                 <span>
-                  Akun mitra perlu disetujui admin terlebih dahulu sebelum warung dapat
-                  menerima pesanan.
+                  Akun mitra perlu disetujui admin terlebih dahulu sebelum
+                  warung dapat menerima pesanan.
                 </span>
               </p>
             </div>
           )}
 
           <div>
-            <label htmlFor="reg-password" className="block text-xs font-semibold text-navy mb-1">
+            <label
+              htmlFor="reg-password"
+              className="block text-xs font-semibold text-navy mb-1"
+            >
               Kata Sandi
             </label>
             <div className="relative">
@@ -422,10 +455,18 @@ export default function Register() {
               <button
                 type="button"
                 onClick={() => setShowPassword((prev) => !prev)}
-                aria-label={showPassword ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"}
+                aria-label={
+                  showPassword
+                    ? "Sembunyikan kata sandi"
+                    : "Tampilkan kata sandi"
+                }
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-navy/45 hover:text-navy transition-colors cursor-pointer"
               >
-                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                {showPassword ? (
+                  <EyeOff className="w-4 h-4" />
+                ) : (
+                  <Eye className="w-4 h-4" />
+                )}
               </button>
             </div>
 
@@ -439,12 +480,16 @@ export default function Register() {
                       style={{ width: `${(passedChecksCount / 4) * 100}%` }}
                     />
                   </div>
-                  <span className="text-[10px] font-bold text-navy/70">{strengthLabel}</span>
+                  <span className="text-[10px] font-bold text-navy/70">
+                    {strengthLabel}
+                  </span>
                 </div>
                 <div className="grid grid-cols-2 gap-x-2 gap-y-1 text-[10px]">
                   <span
                     className={`flex items-center gap-1 ${
-                      passwordChecks.minLength ? "text-emerald-600 font-semibold" : "text-navy/50"
+                      passwordChecks.minLength
+                        ? "text-emerald-600 font-semibold"
+                        : "text-navy/50"
                     }`}
                   >
                     <CheckCircle2 className="w-3 h-3" />
@@ -452,7 +497,9 @@ export default function Register() {
                   </span>
                   <span
                     className={`flex items-center gap-1 ${
-                      passwordChecks.hasUpper ? "text-emerald-600 font-semibold" : "text-navy/50"
+                      passwordChecks.hasUpper
+                        ? "text-emerald-600 font-semibold"
+                        : "text-navy/50"
                     }`}
                   >
                     <CheckCircle2 className="w-3 h-3" />
@@ -460,7 +507,9 @@ export default function Register() {
                   </span>
                   <span
                     className={`flex items-center gap-1 ${
-                      passwordChecks.hasLower ? "text-emerald-600 font-semibold" : "text-navy/50"
+                      passwordChecks.hasLower
+                        ? "text-emerald-600 font-semibold"
+                        : "text-navy/50"
                     }`}
                   >
                     <CheckCircle2 className="w-3 h-3" />
@@ -468,7 +517,9 @@ export default function Register() {
                   </span>
                   <span
                     className={`flex items-center gap-1 ${
-                      passwordChecks.hasNumber ? "text-emerald-600 font-semibold" : "text-navy/50"
+                      passwordChecks.hasNumber
+                        ? "text-emerald-600 font-semibold"
+                        : "text-navy/50"
                     }`}
                   >
                     <CheckCircle2 className="w-3 h-3" />
@@ -479,7 +530,9 @@ export default function Register() {
             )}
 
             {fieldErrors.password && (
-              <p className="text-[11px] text-rose-600 mt-1 font-medium">{fieldErrors.password}</p>
+              <p className="text-[11px] text-rose-600 mt-1 font-medium">
+                {fieldErrors.password}
+              </p>
             )}
           </div>
 

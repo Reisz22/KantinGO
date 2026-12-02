@@ -8,11 +8,7 @@ import {
   MailCheck,
   RefreshCw,
 } from "lucide-react";
-import {
-  ApiError,
-  getDefaultHomeForUser,
-  triggerSplash,
-} from "../lib/auth";
+import { ApiError, getDefaultHomeForUser, triggerSplash } from "../lib/auth";
 import { authApi } from "../lib/api";
 import { useUser } from "../lib/user";
 import logoUrl from "../../logo_KantinGO.png";
@@ -101,9 +97,15 @@ export default function VerifyEmail() {
             setError("Terlalu banyak percobaan, coba lagi nanti");
           } else if (err.status === 422 && err.errors) {
             const first = Object.values(err.errors).flat()[0];
-            setError(first || err.message || "Kode OTP tidak valid atau sudah kedaluwarsa.");
+            setError(
+              first ||
+                err.message ||
+                "Kode OTP tidak valid atau sudah kedaluwarsa.",
+            );
           } else {
-            setError(err.message || "Kode OTP tidak valid atau sudah kedaluwarsa.");
+            setError(
+              err.message || "Kode OTP tidak valid atau sudah kedaluwarsa.",
+            );
           }
         } else {
           setError("Terjadi kesalahan jaringan. Silakan coba lagi.");
@@ -112,7 +114,7 @@ export default function VerifyEmail() {
         setLoading(false);
       }
     },
-    [activeEmail, loading, navigate, refreshUser]
+    [activeEmail, loading, navigate, refreshUser],
   );
 
   const joinedCode = digits.join("");
@@ -169,7 +171,10 @@ export default function VerifyEmail() {
     }
   };
 
-  const handleKeyDown = (index: number, e: React.KeyboardEvent<HTMLInputElement>) => {
+  const handleKeyDown = (
+    index: number,
+    e: React.KeyboardEvent<HTMLInputElement>,
+  ) => {
     if (e.key === "Backspace") {
       if (digits[index]) {
         lastSubmittedCodeRef.current = "";
@@ -195,7 +200,10 @@ export default function VerifyEmail() {
 
   const handlePaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
     e.preventDefault();
-    const pasted = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, 6);
+    const pasted = e.clipboardData
+      .getData("text")
+      .replace(/\D/g, "")
+      .slice(0, 6);
     if (!pasted) return;
     lastSubmittedCodeRef.current = "";
     setError("");
@@ -251,16 +259,25 @@ export default function VerifyEmail() {
     <div className="min-h-dvh bg-surface flex items-center justify-center p-4 md:p-8">
       <div className="bg-white rounded-3xl shadow-card p-6 md:p-10 max-w-md w-full">
         <div className="text-center">
-          <img src={logoUrl} alt="KantinGO" className="w-14 h-14 mx-auto mb-3" />
+          <img
+            src={logoUrl}
+            alt="KantinGO"
+            className="w-14 h-14 mx-auto mb-3"
+          />
           <div className="w-12 h-12 rounded-2xl bg-blue-50 text-primary flex items-center justify-center mx-auto mb-3">
             <MailCheck className="w-6 h-6" />
           </div>
-          <h1 className="text-2xl font-bold text-navy mb-1">Verifikasi Email</h1>
+          <h1 className="text-2xl font-bold text-navy mb-1">
+            Verifikasi Email
+          </h1>
           <p className="text-navy/60 text-xs mb-5 leading-relaxed">
             {displayMaskedEmail ? (
               <>
                 Masukkan 6 digit kode OTP yang dikirim ke{" "}
-                <span className="font-semibold text-navy">{displayMaskedEmail}</span>.
+                <span className="font-semibold text-navy">
+                  {displayMaskedEmail}
+                </span>
+                .
               </>
             ) : (
               "Masukkan email dan 6 digit kode OTP Anda."
@@ -285,7 +302,10 @@ export default function VerifyEmail() {
         <form onSubmit={handleManualSubmit} className="space-y-5" noValidate>
           {!initialEmail && (
             <div>
-              <label htmlFor="verify-email" className="block text-xs font-semibold text-navy mb-1">
+              <label
+                htmlFor="verify-email"
+                className="block text-xs font-semibold text-navy mb-1"
+              >
                 Email
               </label>
               <input
@@ -293,7 +313,7 @@ export default function VerifyEmail() {
                 type="email"
                 value={emailInput}
                 onChange={(e) => setEmailInput(e.target.value)}
-                placeholder="email@kampus.ac.id"
+                placeholder="anda@gmail.com"
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-primary"
               />
             </div>
@@ -353,7 +373,9 @@ export default function VerifyEmail() {
             disabled={countdown > 0 || resending}
             className="inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-primary hover:underline disabled:text-navy/40 disabled:no-underline cursor-pointer disabled:cursor-not-allowed"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${resending ? "animate-spin" : ""}`} />
+            <RefreshCw
+              className={`w-3.5 h-3.5 ${resending ? "animate-spin" : ""}`}
+            />
             {countdown > 0 ? (
               <span>Kirim ulang dalam {countdown} detik</span>
             ) : resending ? (
