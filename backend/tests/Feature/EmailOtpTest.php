@@ -293,4 +293,35 @@ class EmailOtpTest extends TestCase
         $this->assertDatabaseMissing('users', ['id' => $staleUser->id]);
         $this->assertDatabaseHas('users', ['id' => $freshUser->id]);
     }
+
+    public function test_email_otp_mailable_has_expected_subject_headers_and_multipart_content(): void
+    {
+        $mailable = new EmailOtpMail(
+            recipientName: 'Siti Aminah',
+            code: '482910',
+            expiresMinutes: 10,
+        );
+
+        $mailable->assertHasSubject('Kode verifikasi KantinGO: 482910');
+        $this->assertSame([
+            'Auto-Submitted' => 'auto-generated',
+            'X-Auto-Response-Suppress' => 'All',
+        ], $mailable->headers()->text);
+
+        $mailable->assertSeeInHtml('Halo Siti Aminah,');
+        $mailable->assertSeeInHtml('482910');
+        $mailable->assertSeeInHtml('white-space:nowrap;', false);
+        $mailable->assertSeeInHtml('<meta name="color-scheme" content="light only">', false);
+        $mailable->assertSeeInHtml('10 menit');
+        $mailable->assertSeeInHtml('Jangan bagikan kode ini');
+        $mailable->assertSeeInHtml('abaikan email ini');
+        $mailable->assertSeeInHtml('Email otomatis, jangan dibalas.');
+
+        $mailable->assertSeeInText('Halo Siti Aminah,');
+        $mailable->assertSeeInText('482910');
+        $mailable->assertSeeInText('10 menit');
+        $mailable->assertSeeInText('Jangan bagikan kode ini');
+        $mailable->assertSeeInText('abaikan email ini');
+        $mailable->assertSeeInText('Email otomatis, jangan dibalas.');
+    }
 }
