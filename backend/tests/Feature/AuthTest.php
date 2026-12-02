@@ -407,4 +407,49 @@ class AuthTest extends TestCase
             ->assertStatus(200)
             ->assertJsonPath('success', true);
     }
+
+    public function test_argon2id_seeded_users_can_login_when_hash_driver_is_bcrypt(): void
+    {
+        $argonHash = password_hash('KantinGO2026!', PASSWORD_ARGON2ID);
+        $canteen = Canteen::factory()->create();
+
+        $admin = User::factory()->admin()->create([
+            'email' => 'argon.admin@example.com',
+            'password' => $argonHash,
+        ]);
+
+        $owner = User::factory()->warungOwner()->create([
+            'email' => 'argon.mitra@example.com',
+            'password' => $argonHash,
+        ]);
+        Warung::factory()->create([
+            'owner_id' => $owner->id,
+            'canteen_id' => $canteen->id,
+            'status' => 'approved',
+        ]);
+
+        config(['hashing.driver' => 'bcrypt']);
+        Hash::forgetDrivers();
+
+        $this->postJson('/api/v1/auth/login', [
+            'email' => $admin->email,
+            'password' => 'KantinGO2026!',
+        ])
+            ->assertStatus(200)
+            ->assertJsonPath('data.user.role', 'admin');
+
+        $this->postJson('/api/v1/auth/login', [
+            'email' => $owner->email,
+            'password' => 'KantinGO2026!',
+        ])
+            ->assertStatus(200)
+            ->assertJsonPath('data.user.role', 'warung_owner');
+
+        $this->postJson('/api/v1/auth/login', [
+            'email' => $owner->email,
+            'password' => 'WrongPassword!',
+        ])
+            ->assertStatus(401)
+            ->assertJsonPath('success', false);
+    }
 }

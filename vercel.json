@@ -48,6 +48,7 @@
     "SESSION_DRIVER": "database",
     "LOG_CHANNEL": "stderr",
     "HASH_DRIVER": "bcrypt",
+    "HASH_VERIFY": "false",
     "BCRYPT_ROUNDS": "11"
   }
 }

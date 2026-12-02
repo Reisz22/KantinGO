@@ -35,6 +35,22 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        $exceptions->report(function (Throwable $e): void {
+            $req = request();
+            $requestId = $req?->header('x-vercel-id')
+                ?? $req?->header('x-request-id')
+                ?? '-';
+            $message = str_replace(["\r", "\n"], ' ', $e->getMessage());
+            error_log(sprintf(
+                '[EXCEPTION] req=%s %s: %s (%s:%d)',
+                $requestId,
+                get_class($e),
+                $message,
+                $e->getFile(),
+                $e->getLine(),
+            ));
+        });
+
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );

@@ -18,7 +18,7 @@ return [
 
     'bcrypt' => [
         'rounds' => (int) env('BCRYPT_ROUNDS', 11),
-        'verify' => env('HASH_VERIFY', true),
+        'verify' => env('HASH_VERIFY', false),
         'limit' => env('BCRYPT_LIMIT'),
     ],
 
@@ -32,7 +32,7 @@ return [
         'memory' => 65536,
         'threads' => 1,
         'time' => 4,
-        'verify' => env('HASH_VERIFY', true),
+        'verify' => env('HASH_VERIFY', false),
     ],
 
     /*
