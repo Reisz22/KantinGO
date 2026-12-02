@@ -60,13 +60,6 @@ export default function Profile() {
               Profil
             </h1>
           </div>
-          <Link
-            to="/profile/edit"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/15 hover:bg-white/25 active:scale-95 text-white text-xs font-bold transition-all border border-white/20"
-          >
-            <Edit3 className="w-3.5 h-3.5" />
-            <span>Edit Profil</span>
-          </Link>
         </div>
       </header>
 
