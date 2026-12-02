@@ -18,6 +18,7 @@ interface VerifyEmailLocationState {
   maskedEmail?: string;
   otpSent?: boolean;
   fromUnverifiedLogin?: boolean;
+  fromRegister?: boolean;
 }
 
 function maskEmailAddress(email: string): string {
@@ -49,6 +50,9 @@ export default function VerifyEmail() {
     }
     if (state.otpSent === false) {
       return "Kode OTP belum dapat dikirim otomatis. Silakan klik Kirim Ulang Kode OTP di bawah ini.";
+    }
+    if (state.fromRegister) {
+      return "Pendaftaran berhasil. Tidak menemukan kode? Cek folder Spam atau Promosi, lalu tandai 'Bukan spam'. Email dikirim dari kantingoletsgo@gmail.com.";
     }
     return "";
   });
@@ -365,6 +369,15 @@ export default function VerifyEmail() {
             )}
           </button>
         </form>
+
+        <div className="mt-4 p-3 rounded-xl bg-blue-50 border border-blue-200 text-primary text-xs font-medium flex items-start gap-2">
+          <Info className="w-4 h-4 shrink-0 mt-0.5" />
+          <span>
+            Tidak menemukan kode? Cek folder Spam atau Promosi, lalu tandai
+            &apos;Bukan spam&apos;. Email dikirim dari{" "}
+            <span className="font-semibold">kantingoletsgo@gmail.com</span>.
+          </span>
+        </div>
 
         <div className="mt-5 text-center space-y-3">
           <button

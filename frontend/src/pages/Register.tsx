@@ -172,6 +172,7 @@ export default function Register() {
             email: trimmedEmail,
             maskedEmail: res.email,
             otpSent: res.otp_sent !== false,
+            fromRegister: true,
           },
         });
         return;
