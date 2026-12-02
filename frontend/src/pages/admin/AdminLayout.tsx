@@ -14,42 +14,71 @@ export default function AdminLayout() {
   const handleLogout = useLogout();
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col">
-      <header className="sticky top-0 z-30 bg-white border-b border-slate-200 px-4 sm:px-6 py-3 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-3 min-w-0">
-          <img
-            src={logoUrl}
-            alt="KantinGO"
-            className="w-9 h-9 rounded-xl object-contain bg-primary/10 p-1 shrink-0"
-          />
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
-              <span className="font-bold text-slate-900 text-sm sm:text-base truncate">
-                KantinGO Admin
-              </span>
-              <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-primary/10 text-primary">
-                <ShieldCheck className="w-3 h-3" />
-                Admin
-              </span>
+    <div className="min-h-dvh bg-surface text-navy font-sans antialiased flex flex-col">
+      <header className="sticky top-0 z-40 w-full bg-primary text-white border-b border-primary/20 shadow-md">
+        <div className="w-full max-w-6xl mx-auto px-4 md:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <img
+              src={logoUrl}
+              alt="KantinGO"
+              className="w-8 h-8 rounded-lg object-contain bg-white p-0.5 shrink-0"
+            />
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <span className="font-black text-base text-white tracking-tight truncate">
+                  Kantin<span className="text-lime">GO</span>
+                </span>
+                <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-lime text-navy">
+                  <ShieldCheck className="w-3 h-3" />
+                  Admin
+                </span>
+              </div>
+              <p className="text-[11px] text-white/80 truncate">
+                {authUser?.name || "Administrator"}
+              </p>
             </div>
-            <p className="text-xs text-slate-500 truncate">
-              {authUser?.name || "Administrator"}
-            </p>
           </div>
-        </div>
 
-        <button
-          type="button"
-          onClick={handleLogout}
-          className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-red-600 bg-red-50 hover:bg-red-100 rounded-xl transition-colors cursor-pointer shrink-0"
-        >
-          <LogOut className="w-4 h-4" />
-          <span>Keluar</span>
-        </button>
+          <nav aria-label="Navigasi Admin Desktop" className="hidden md:flex items-center gap-1.5">
+            {ADMIN_NAV_ITEMS.map((item) => {
+              const Icon = item.icon;
+              return (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  end={item.end}
+                  className={({ isActive }) =>
+                    `inline-flex items-center gap-2 px-3.5 py-2 rounded-full text-sm transition-all ${
+                      isActive
+                        ? "text-lime bg-white/10 font-semibold"
+                        : "text-white/80 hover:text-white hover:bg-white/5 font-medium"
+                    }`
+                  }
+                >
+                  {({ isActive }) => (
+                    <>
+                      <Icon className={`w-4 h-4 ${isActive ? "text-lime" : ""}`} />
+                      <span>{item.label}</span>
+                    </>
+                  )}
+                </NavLink>
+              );
+            })}
+          </nav>
+
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full border border-white/20 bg-white/10 text-xs font-bold text-white hover:bg-rose-500/90 hover:border-rose-400 transition-colors cursor-pointer shrink-0"
+          >
+            <LogOut className="w-4 h-4" />
+            <span className="hidden sm:inline">Keluar</span>
+          </button>
+        </div>
       </header>
 
-      <nav className="bg-white border-b border-slate-200 px-4 sm:px-6">
-        <div className="max-w-5xl mx-auto flex gap-2 overflow-x-auto py-2">
+      <nav aria-label="Navigasi Admin Mobile" className="md:hidden bg-white border-b border-slate-200 px-4">
+        <div className="flex gap-2 overflow-x-auto py-2">
           {ADMIN_NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             return (
@@ -58,7 +87,7 @@ export default function AdminLayout() {
                 to={item.to}
                 end={item.end}
                 className={({ isActive }) =>
-                  `inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors ${
+                  `inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors ${
                     isActive
                       ? "bg-primary text-white shadow-sm"
                       : "text-slate-600 hover:bg-slate-100"
@@ -73,7 +102,7 @@ export default function AdminLayout() {
         </div>
       </nav>
 
-      <main className="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 py-6">
+      <main className="flex-1 w-full max-w-6xl mx-auto px-4 md:px-6 lg:px-8 py-6">
         <Outlet />
       </main>
     </div>
