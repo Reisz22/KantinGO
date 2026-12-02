@@ -15,6 +15,48 @@ import { formatRupiah } from "../../lib/format";
 
 const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024; // 2MB
+const MAX_UPLOAD_DIMENSION = 600;
+const TARGET_COMPRESSED_BYTES = 195 * 1024; // < 200KB
+
+async function compressMenuImage(file: File): Promise<File> {
+  if (typeof document === "undefined" || typeof createImageBitmap === "undefined") {
+    return file;
+  }
+  try {
+    const bitmap = await createImageBitmap(file);
+    const maxSide = Math.max(bitmap.width, bitmap.height);
+    const ratio = maxSide > MAX_UPLOAD_DIMENSION ? MAX_UPLOAD_DIMENSION / maxSide : 1;
+    const width = Math.max(1, Math.round(bitmap.width * ratio));
+    const height = Math.max(1, Math.round(bitmap.height * ratio));
+
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      bitmap.close();
+      return file;
+    }
+    ctx.drawImage(bitmap, 0, 0, width, height);
+    bitmap.close();
+
+    for (const mime of ["image/webp", "image/jpeg"]) {
+      for (const quality of [0.82, 0.7, 0.55, 0.42]) {
+        const blob = await new Promise<Blob | null>((resolve) =>
+          canvas.toBlob(resolve, mime, quality)
+        );
+        if (blob && blob.size > 0 && blob.size <= TARGET_COMPRESSED_BYTES) {
+          const ext = mime === "image/webp" ? "webp" : "jpg";
+          const baseName = file.name.replace(/\.[^.]+$/, "") || "menu";
+          return new File([blob], `${baseName}.${ext}`, { type: mime });
+        }
+      }
+    }
+    return file;
+  } catch {
+    return file;
+  }
+}
 
 interface PendingAddon {
   tempId: string;
@@ -218,7 +260,8 @@ export default function PartnerMenus() {
         formData.append("description", description.trim());
       }
       if (imageFile) {
-        formData.append("image", imageFile);
+        const compressed = await compressMenuImage(imageFile);
+        formData.append("image", compressed);
       }
 
       if (editingMenu) {

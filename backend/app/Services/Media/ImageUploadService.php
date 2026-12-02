@@ -32,10 +32,19 @@ class ImageUploadService
             ]);
         }
 
-        $finfo = finfo_open(FILEINFO_MIME_TYPE);
-        $mime = $finfo ? finfo_file($finfo, $realPath) : $file->getMimeType();
-        if ($finfo) {
-            finfo_close($finfo);
+        $imageInfo = @getimagesize($realPath);
+        $mime = is_array($imageInfo) && ! empty($imageInfo['mime'])
+            ? $imageInfo['mime']
+            : $this->detectMime($realPath, $file);
+
+        if (! in_array($mime, ['image/jpeg', 'image/png', 'image/webp'], true)) {
+            throw ValidationException::withMessages([
+                'image' => ['File gambar tidak valid atau format tidak didukung (hanya JPEG, PNG, WebP).'],
+            ]);
+        }
+
+        if (! extension_loaded('gd')) {
+            return $this->storeWithoutGd($realPath, $mime, $fileSize, $imageInfo);
         }
 
         $source = match ($mime) {
@@ -47,7 +56,7 @@ class ImageUploadService
 
         if (! $source instanceof GdImage) {
             throw ValidationException::withMessages([
-                'image' => ['File gambar tidak valid atau format tidak didukung (hanya JPEG, PNG, WebP).'],
+                'image' => ['File gambar tidak valid atau rusak.'],
             ]);
         }
 
@@ -68,16 +77,7 @@ class ImageUploadService
         [$binary, $outputMime] = $this->encodeUnderLimit($resized, $targetWidth, $targetHeight);
         imagedestroy($resized);
 
-        $media = Media::create([
-            'id' => (string) Str::uuid(),
-            'mime_type' => $outputMime,
-            'size_bytes' => strlen($binary),
-            'width' => $targetWidth,
-            'height' => $targetHeight,
-            'data_base64' => base64_encode($binary),
-        ]);
-
-        return '/api/v1/media/'.$media->id;
+        return $this->persistMedia($binary, $outputMime, $targetWidth, $targetHeight);
     }
 
     public function deleteByPath(?string $path): void
@@ -89,6 +89,57 @@ class ImageUploadService
         if (preg_match('#^/api/v1/media/([0-9a-fA-F-]{36})$#', $path, $matches)) {
             Media::where('id', $matches[1])->delete();
         }
+    }
+
+    private function detectMime(string $realPath, UploadedFile $file): ?string
+    {
+        if (function_exists('finfo_open')) {
+            $finfo = finfo_open(FILEINFO_MIME_TYPE);
+            if ($finfo) {
+                $mime = finfo_file($finfo, $realPath);
+                finfo_close($finfo);
+                if (is_string($mime) && $mime !== '') {
+                    return $mime;
+                }
+            }
+        }
+
+        return $file->getMimeType();
+    }
+
+    private function storeWithoutGd(string $realPath, string $mime, int $fileSize, mixed $imageInfo): string
+    {
+        if ($fileSize > self::MAX_OUTPUT_BYTES) {
+            throw ValidationException::withMessages([
+                'image' => ['Ukuran gambar maksimal 200KB.'],
+            ]);
+        }
+
+        $binary = file_get_contents($realPath);
+        if ($binary === false || $binary === '') {
+            throw ValidationException::withMessages([
+                'image' => ['Gagal membaca file gambar.'],
+            ]);
+        }
+
+        $width = is_array($imageInfo) && isset($imageInfo[0]) ? (int) $imageInfo[0] : 0;
+        $height = is_array($imageInfo) && isset($imageInfo[1]) ? (int) $imageInfo[1] : 0;
+
+        return $this->persistMedia($binary, $mime, $width, $height);
+    }
+
+    private function persistMedia(string $binary, string $mime, int $width, int $height): string
+    {
+        $media = Media::create([
+            'id' => (string) Str::uuid(),
+            'mime_type' => $mime,
+            'size_bytes' => strlen($binary),
+            'width' => $width,
+            'height' => $height,
+            'data_base64' => base64_encode($binary),
+        ]);
+
+        return '/api/v1/media/'.$media->id;
     }
 
     private function resizeToMax(GdImage $source, int $origWidth, int $origHeight, int $maxDim): GdImage
@@ -141,7 +192,6 @@ class ImageUploadService
             }
         }
 
-        // Fallback: shrink to max 400px and re-encode at quality 55
         $smaller = $this->resizeToMax($image, $width, $height, 400);
         $width = imagesx($smaller);
         $height = imagesy($smaller);
