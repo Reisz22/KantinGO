@@ -11,25 +11,41 @@ class SendPaymentNotifications
 {
     public function handle(PaymentPaid $event): void
     {
-        $order = Order::find($event->payment->order_id);
+        $payment = $event->payment;
 
-        if (! $order) {
+        $orders = $payment->checkout_group_id
+            ? Order::where('checkout_group_id', $payment->checkout_group_id)->orderBy('id')->get()
+            : Order::where('id', $payment->order_id)->get();
+
+        if ($orders->isEmpty()) {
             return;
         }
 
+        $firstOrder = $orders->first();
+        $orderCount = $orders->count();
+
         Notification::create([
-            'user_id' => $order->user_id,
+            'user_id' => $firstOrder->user_id,
             'type' => 'payment_paid',
             'title' => 'Pembayaran Berhasil',
-            'message' => "Pembayaran untuk pesanan {$order->order_code} telah berhasil.",
+            'message' => $orderCount > 1
+                ? "Pembayaran untuk {$orderCount} pesanan sekaligus telah berhasil."
+                : "Pembayaran untuk pesanan {$firstOrder->order_code} telah berhasil.",
             'data' => [
-                'order_id' => $order->id,
-                'order_code' => $order->order_code,
+                'order_id' => $firstOrder->id,
+                'order_code' => $firstOrder->order_code,
+                'order_ids' => $orders->pluck('id')->values()->all(),
+                'checkout_group_id' => $payment->checkout_group_id,
             ],
         ]);
 
-        $warung = Warung::find($order->warung_id);
-        if ($warung) {
+        foreach ($orders as $order) {
+            $warung = Warung::find($order->warung_id);
+
+            if (! $warung) {
+                continue;
+            }
+
             Notification::create([
                 'user_id' => $warung->owner_id,
                 'type' => 'new_paid_order',
@@ -38,6 +54,7 @@ class SendPaymentNotifications
                 'data' => [
                     'order_id' => $order->id,
                     'order_code' => $order->order_code,
+                    'checkout_group_id' => $order->checkout_group_id,
                 ],
             ]);
         }

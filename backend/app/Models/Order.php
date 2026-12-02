@@ -35,6 +35,7 @@ class Order extends Model
 
     protected $fillable = [
         'order_code',
+        'checkout_group_id',
         'user_id',
         'warung_id',
         'voucher_id',
@@ -91,6 +92,11 @@ class Order extends Model
     public function payment(): HasOne
     {
         return $this->hasOne(Payment::class)->latestOfMany();
+    }
+
+    public function checkoutPayment(): HasOne
+    {
+        return $this->hasOne(Payment::class, 'checkout_group_id', 'checkout_group_id')->latestOfMany();
     }
 
     public function review(): HasOne

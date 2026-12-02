@@ -11,9 +11,11 @@ use App\Models\Payment;
 use App\Models\Warung;
 use App\Services\Audit\AuditLogger;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
@@ -26,18 +28,23 @@ class PaymentController extends Controller
         return $this->executeSafely('payment.pay', function () use ($order, $gateway) {
             try {
                 $result = DB::transaction(function () use ($order, $gateway) {
-                    $lockedOrder = Order::where('id', $order->id)->lockForUpdate()->firstOrFail();
+                    $orders = $this->lockCheckoutOrders($order);
+                    $representative = $orders->first();
 
-                    if ($lockedOrder->status !== Order::STATUS_MENUNGGU_PEMBAYARAN) {
-                        return ['error' => 'Pesanan tidak dalam status menunggu pembayaran.', 'status' => 422];
+                    foreach ($orders as $checkoutOrder) {
+                        if ($checkoutOrder->status !== Order::STATUS_MENUNGGU_PEMBAYARAN) {
+                            return ['error' => 'Pesanan tidak dalam status menunggu pembayaran.', 'status' => 422];
+                        }
                     }
 
-                    Payment::where('order_id', $lockedOrder->id)
+                    $checkoutGroupId = $representative->checkout_group_id;
+
+                    $this->paymentQueryForOrder($representative)
                         ->where('status', Payment::STATUS_PENDING)
                         ->where('expires_at', '<=', now())
                         ->update(['status' => Payment::STATUS_EXPIRED]);
 
-                    $activePayment = Payment::where('order_id', $lockedOrder->id)
+                    $activePayment = $this->paymentQueryForOrder($representative)
                         ->where('status', Payment::STATUS_PENDING)
                         ->where('expires_at', '>', now())
                         ->lockForUpdate()
@@ -47,13 +54,16 @@ class PaymentController extends Controller
                         return ['payment' => $activePayment, 'created' => false];
                     }
 
-                    $payment = $gateway->createPayment($lockedOrder);
+                    $payment = $gateway->createPayment($representative);
+                    $payment->checkout_group_id = $checkoutGroupId;
+                    $payment->amount = (int) $orders->sum('total');
+                    $payment->save();
 
                     return ['payment' => $payment, 'created' => true];
                 });
             } catch (QueryException $e) {
                 if ($this->isUniqueConstraintViolation($e)) {
-                    $existingPayment = Payment::where('order_id', $order->id)
+                    $existingPayment = $this->paymentQueryForOrder($order)
                         ->where('status', Payment::STATUS_PENDING)
                         ->where('expires_at', '>', now())
                         ->latest('id')
@@ -63,7 +73,7 @@ class PaymentController extends Controller
                         return response()->json([
                             'success' => true,
                             'message' => 'Pembayaran aktif sudah tersedia.',
-                            'data' => new PaymentResource($existingPayment),
+                            'data' => new PaymentResource($this->loadPaymentOrders($existingPayment)),
                         ], 200);
                     }
                 }
@@ -81,7 +91,7 @@ class PaymentController extends Controller
             return response()->json([
                 'success' => true,
                 'message' => $result['created'] ? 'Pembayaran berhasil dibuat.' : 'Pembayaran aktif sudah tersedia.',
-                'data' => new PaymentResource($result['payment']),
+                'data' => new PaymentResource($this->loadPaymentOrders($result['payment'])),
             ], $result['created'] ? 201 : 200);
         }, [
             'order_id' => $order->id,
@@ -94,7 +104,13 @@ class PaymentController extends Controller
         Gate::authorize('viewPayment', $order);
 
         return $this->executeSafely('payment.status', function () use ($order) {
-            $payment = $order->payments()->latest('id')->first();
+            $payment = $this->paymentQueryForOrder($order)
+                ->latest('id')
+                ->first();
+
+            if ($payment) {
+                $payment = $this->loadPaymentOrders($payment);
+            }
 
             if (! $payment) {
                 return response()->json([
@@ -180,10 +196,21 @@ class PaymentController extends Controller
                     return ['error' => 'Pembayaran telah kedaluwarsa.', 'status' => 422];
                 }
 
-                $order = Order::where('id', $payment->order_id)->lockForUpdate()->firstOrFail();
+                if ($payment->checkout_group_id) {
+                    $orders = Order::where('checkout_group_id', $payment->checkout_group_id)
+                        ->orderBy('id')
+                        ->lockForUpdate()
+                        ->get();
+                } else {
+                    $orders = collect([
+                        Order::where('id', $payment->order_id)->lockForUpdate()->firstOrFail(),
+                    ]);
+                }
 
-                if ($order->status !== Order::STATUS_MENUNGGU_PEMBAYARAN) {
-                    return ['error' => 'Status pesanan tidak valid untuk pembayaran.', 'status' => 422];
+                foreach ($orders as $order) {
+                    if ($order->status !== Order::STATUS_MENUNGGU_PEMBAYARAN) {
+                        return ['error' => 'Status pesanan tidak valid untuk pembayaran.', 'status' => 422];
+                    }
                 }
 
                 $payment->status = Payment::STATUS_PAID;
@@ -191,16 +218,19 @@ class PaymentController extends Controller
                 $payment->reference = 'SIM-'.strtoupper(bin2hex(random_bytes(8)));
                 $payment->save();
 
-                $order->status = Order::STATUS_DIPROSES;
-                $order->save();
+                foreach ($orders as $order) {
+                    $order->status = Order::STATUS_DIPROSES;
+                    $order->save();
+                }
 
                 PaymentPaid::dispatch($payment);
-                AuditLogger::log($order->user_id, 'payment.paid', Payment::class, $payment->id, [
-                    'order_id' => $order->id,
+                AuditLogger::log($orders->first()->user_id, 'payment.paid', Payment::class, $payment->id, [
+                    'order_id' => $orders->first()->id,
+                    'order_ids' => $orders->pluck('id')->values()->all(),
                     'amount' => $payment->amount,
                 ]);
 
-                return ['payment' => $payment, 'order' => $order];
+                return ['payment' => $payment, 'order' => $orders->first(), 'orders' => $orders];
             });
 
             if (isset($result['error'])) {
@@ -214,13 +244,48 @@ class PaymentController extends Controller
                 'success' => true,
                 'message' => 'Pembayaran berhasil dikonfirmasi.',
                 'data' => [
-                    'payment' => new PaymentResource($result['payment']),
+                    'payment' => new PaymentResource($this->loadPaymentOrders($result['payment'])),
                     'order_status' => $result['order']->status,
+                    'order_statuses' => $result['orders']->mapWithKeys(
+                        fn (Order $order) => [$order->id => $order->status]
+                    ),
                 ],
             ]);
         }, [
             'user_id' => $request->user()?->id,
         ]);
+    }
+
+    private function loadPaymentOrders(Payment $payment): Payment
+    {
+        return $payment->checkout_group_id
+            ? $payment->load('orders')
+            : $payment;
+    }
+
+    private function lockCheckoutOrders(Order $order): Collection
+    {
+        if ($order->checkout_group_id) {
+            return Order::where('checkout_group_id', $order->checkout_group_id)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
+        }
+
+        return collect([
+            Order::where('id', $order->id)->lockForUpdate()->firstOrFail(),
+        ]);
+    }
+
+    private function paymentQueryForOrder(Order $order): Builder
+    {
+        $query = Payment::query();
+
+        if ($order->checkout_group_id) {
+            return $query->where('checkout_group_id', $order->checkout_group_id);
+        }
+
+        return $query->where('order_id', $order->id);
     }
 
     private function isUniqueConstraintViolation(QueryException $e): bool

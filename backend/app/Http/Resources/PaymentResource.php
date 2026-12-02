@@ -12,6 +12,10 @@ class PaymentResource extends JsonResource
         return [
             'id' => $this->id,
             'order_id' => $this->order_id,
+            'checkout_group_id' => $this->checkout_group_id,
+            'order_ids' => $this->checkout_group_id && $this->relationLoaded('orders')
+                ? $this->orders->pluck('id')->values()
+                : null,
             'code' => $this->code,
             'method' => $this->method,
             'amount' => $this->amount,

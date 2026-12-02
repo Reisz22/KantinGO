@@ -69,23 +69,31 @@ class WalletService
     public function creditOnPaymentPaid(Payment $payment): void
     {
         DB::transaction(function () use ($payment) {
-            $order = Order::where('id', $payment->order_id)->lockForUpdate()->firstOrFail();
-            $warung = Warung::findOrFail($order->warung_id);
+            $ordersQuery = Order::query();
 
-            $alreadyCredited = WalletTransaction::where('order_id', $order->id)
-                ->where('type', WalletTransaction::TYPE_HOLD)
-                ->exists();
+            if ($payment->checkout_group_id) {
+                $ordersQuery->where('checkout_group_id', $payment->checkout_group_id);
+            } else {
+                $ordersQuery->where('id', $payment->order_id);
+            }
 
-            if ($alreadyCredited) {
+            $orders = $ordersQuery->orderBy('id')->lockForUpdate()->get();
+
+            if ($orders->isEmpty()) {
                 return;
             }
 
-            $total = (int) $order->total;
-            $adminFee = min($total, max(0, (int) $order->service_fee));
-            $partnerShare = max(0, $total - $adminFee);
+            $orderIds = $orders->pluck('id')->all();
+            $feeOrder = $orders->first(fn (Order $order) => (int) $order->service_fee > 0) ?? $orders->first();
+            $adminFee = (int) $orders->sum('service_fee');
 
-            $platformWallet = $this->getOrCreatePlatformWallet();
-            if ($adminFee > 0) {
+            $platformFeeExists = WalletTransaction::whereIn('order_id', $orderIds)
+                ->where('type', WalletTransaction::TYPE_FEE)
+                ->whereHas('wallet', fn ($query) => $query->where('type', Wallet::TYPE_PLATFORM))
+                ->exists();
+
+            if (! $platformFeeExists && $adminFee > 0) {
+                $platformWallet = $this->getOrCreatePlatformWallet();
                 $platformWallet->available_balance += $adminFee;
                 $platformWallet->save();
 
@@ -94,25 +102,42 @@ class WalletService
                     'type' => WalletTransaction::TYPE_FEE,
                     'amount' => $adminFee,
                     'balance_after' => $platformWallet->pending_balance + $platformWallet->available_balance,
-                    'order_id' => $order->id,
+                    'order_id' => $feeOrder->id,
                     'withdrawal_id' => null,
                     'reference' => 'WTX-'.strtoupper(bin2hex(random_bytes(10))),
                 ]);
             }
 
-            $partnerWallet = $this->getOrCreatePartnerWallet($warung->owner_id);
-            $partnerWallet->pending_balance += $partnerShare;
-            $partnerWallet->save();
+            foreach ($orders as $order) {
+                $alreadyCredited = WalletTransaction::where('order_id', $order->id)
+                    ->where('type', WalletTransaction::TYPE_HOLD)
+                    ->exists();
 
-            WalletTransaction::create([
-                'wallet_id' => $partnerWallet->id,
-                'type' => WalletTransaction::TYPE_HOLD,
-                'amount' => $partnerShare,
-                'balance_after' => $partnerWallet->pending_balance + $partnerWallet->available_balance,
-                'order_id' => $order->id,
-                'withdrawal_id' => null,
-                'reference' => 'WTX-'.strtoupper(bin2hex(random_bytes(10))),
-            ]);
+                if ($alreadyCredited) {
+                    continue;
+                }
+
+                $warung = Warung::findOrFail($order->warung_id);
+                $partnerShare = max(0, (int) $order->subtotal);
+
+                if ($partnerShare <= 0) {
+                    continue;
+                }
+
+                $partnerWallet = $this->getOrCreatePartnerWallet($warung->owner_id);
+                $partnerWallet->pending_balance += $partnerShare;
+                $partnerWallet->save();
+
+                WalletTransaction::create([
+                    'wallet_id' => $partnerWallet->id,
+                    'type' => WalletTransaction::TYPE_HOLD,
+                    'amount' => $partnerShare,
+                    'balance_after' => $partnerWallet->pending_balance + $partnerWallet->available_balance,
+                    'order_id' => $order->id,
+                    'withdrawal_id' => null,
+                    'reference' => 'WTX-'.strtoupper(bin2hex(random_bytes(10))),
+                ]);
+            }
         });
     }
 

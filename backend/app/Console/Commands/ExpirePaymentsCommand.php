@@ -33,11 +33,16 @@ class ExpirePaymentsCommand extends Command
                 $payment->status = Payment::STATUS_EXPIRED;
                 $payment->save();
 
-                $order = Order::where('id', $payment->order_id)->lockForUpdate()->first();
-                if ($order && $order->status === Order::STATUS_MENUNGGU_PEMBAYARAN) {
-                    $order->status = Order::STATUS_DIBATALKAN;
-                    $order->cancelled_at = now();
-                    $order->save();
+                $orders = $payment->checkout_group_id
+                    ? Order::where('checkout_group_id', $payment->checkout_group_id)->lockForUpdate()->get()
+                    : Order::where('id', $payment->order_id)->lockForUpdate()->get();
+
+                foreach ($orders as $order) {
+                    if ($order->status === Order::STATUS_MENUNGGU_PEMBAYARAN) {
+                        $order->status = Order::STATUS_DIBATALKAN;
+                        $order->cancelled_at = now();
+                        $order->save();
+                    }
                 }
 
                 return true;

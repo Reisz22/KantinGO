@@ -12,6 +12,8 @@ use App\Models\Order;
 use App\Models\Payment;
 use App\Models\User;
 use App\Models\Voucher;
+use App\Models\Wallet;
+use App\Models\WalletTransaction;
 use App\Models\Warung;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -157,7 +159,9 @@ class OrderAndPaymentTest extends TestCase
                 ['menu_id' => $menu2->id, 'qty' => 1],
             ],
             'pickup_time' => $this->futurePickupTime(),
-        ])->assertStatus(422);
+        ])->assertStatus(201)
+            ->assertJsonPath('success', true)
+            ->assertJsonCount(2, 'data.orders');
 
         $this->postJson('/api/v1/orders', [
             'items' => [
@@ -551,5 +555,154 @@ class OrderAndPaymentTest extends TestCase
                 'success' => false,
                 'message' => 'Terjadi kesalahan pada server.',
             ]);
+    }
+
+    public function test_multi_warung_checkout_creates_one_payment_and_credits_each_wallet(): void
+    {
+        $customer = User::factory()->create();
+        $warung1 = $this->createApprovedWarung();
+        $warung2 = $this->createApprovedWarung();
+        $menu1 = $this->createMenuForWarung($warung1, ['price' => 12000]);
+        $menu2 = $this->createMenuForWarung($warung2, ['price' => 20000]);
+
+        Sanctum::actingAs($customer);
+
+        $checkout = $this->postJson('/api/v1/orders', [
+            'items' => [
+                ['menu_id' => $menu1->id, 'qty' => 1],
+                ['menu_id' => $menu2->id, 'qty' => 1],
+            ],
+            'pickup_time' => $this->futurePickupTime(),
+        ])->assertStatus(201)
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.summary.subtotal', 32000)
+            ->assertJsonPath('data.summary.service_fee', 1500)
+            ->assertJsonPath('data.summary.total', 33500)
+            ->assertJsonCount(2, 'data.orders');
+
+        $checkoutGroupId = $checkout->json('data.checkout_group_id');
+        $orderIds = $checkout->json('data.order_ids');
+
+        $this->assertNotNull($checkoutGroupId);
+        $this->assertSame(2, Order::where('checkout_group_id', $checkoutGroupId)->count());
+        $this->assertSame(0, Payment::count());
+
+        $paymentResponse = $this->postJson("/api/v1/orders/{$orderIds[0]}/pay")
+            ->assertStatus(201)
+            ->assertJsonPath('data.amount', 33500)
+            ->assertJsonPath('data.checkout_group_id', $checkoutGroupId)
+            ->assertJsonPath('data.order_ids', $orderIds);
+
+        $this->assertSame(1, Payment::count());
+
+        $code = $paymentResponse->json('data.code');
+
+        $this->postJson("/api/v1/payments/simulate/{$code}/pay")
+            ->assertStatus(200)
+            ->assertJsonPath('data.order_status', 'diproses')
+            ->assertJsonPath('data.order_statuses.'.$orderIds[0], 'diproses')
+            ->assertJsonPath('data.order_statuses.'.$orderIds[1], 'diproses');
+
+        $this->assertSame(2, Order::whereIn('id', $orderIds)->where('status', 'diproses')->count());
+
+        $platformWallet = Wallet::where('type', Wallet::TYPE_PLATFORM)->firstOrFail();
+        $partnerWallet1 = Wallet::where('type', Wallet::TYPE_PARTNER)->where('user_id', $warung1->owner_id)->firstOrFail();
+        $partnerWallet2 = Wallet::where('type', Wallet::TYPE_PARTNER)->where('user_id', $warung2->owner_id)->firstOrFail();
+
+        $this->assertSame(1500, $platformWallet->available_balance);
+        $this->assertSame(12000, $partnerWallet1->pending_balance);
+        $this->assertSame(20000, $partnerWallet2->pending_balance);
+
+        $this->assertSame(1, WalletTransaction::where('type', WalletTransaction::TYPE_FEE)->count());
+        $this->assertSame(2, WalletTransaction::where('type', WalletTransaction::TYPE_HOLD)->count());
+
+        foreach ($orderIds as $orderId) {
+            $order = Order::findOrFail($orderId);
+            Sanctum::actingAs($order->warung->owner);
+            $this->patchJson("/api/v1/orders/{$orderId}/status", ['status' => 'siap'])->assertStatus(200);
+
+            Sanctum::actingAs($customer);
+            $this->postJson("/api/v1/orders/{$orderId}/confirm-pickup")->assertStatus(200);
+        }
+
+        $this->assertSame(0, $partnerWallet1->fresh()->pending_balance);
+        $this->assertSame(12000, $partnerWallet1->fresh()->available_balance);
+        $this->assertSame(0, $partnerWallet2->fresh()->pending_balance);
+        $this->assertSame(20000, $partnerWallet2->fresh()->available_balance);
+        $this->assertSame(1500, $platformWallet->fresh()->available_balance);
+    }
+
+    public function test_multi_warung_voucher_discount_is_applied_once_to_group_total(): void
+    {
+        $customer = User::factory()->create();
+        $warung1 = $this->createApprovedWarung();
+        $warung2 = $this->createApprovedWarung();
+        $menu1 = $this->createMenuForWarung($warung1, ['price' => 20000]);
+        $menu2 = $this->createMenuForWarung($warung2, ['price' => 20000]);
+        Voucher::factory()->create([
+            'code' => 'MULTI5K',
+            'type' => 'nominal',
+            'value' => 5000,
+            'min_spend' => 30000,
+            'is_active' => true,
+        ]);
+
+        Sanctum::actingAs($customer);
+
+        $checkout = $this->postJson('/api/v1/orders', [
+            'items' => [
+                ['menu_id' => $menu1->id, 'qty' => 1],
+                ['menu_id' => $menu2->id, 'qty' => 1],
+            ],
+            'pickup_time' => $this->futurePickupTime(),
+            'voucher_code' => 'MULTI5K',
+        ])->assertStatus(201)
+            ->assertJsonPath('data.summary.subtotal', 40000)
+            ->assertJsonPath('data.summary.discount', 5000)
+            ->assertJsonPath('data.summary.service_fee', 1500)
+            ->assertJsonPath('data.summary.total', 36500)
+            ->assertJsonCount(2, 'data.orders');
+
+        $orderIds = $checkout->json('data.order_ids');
+
+        $paymentResponse = $this->postJson("/api/v1/orders/{$orderIds[0]}/pay")
+            ->assertStatus(201)
+            ->assertJsonPath('data.amount', 36500);
+
+        $this->postJson('/api/v1/payments/simulate/'.$paymentResponse->json('data.code').'/pay')
+            ->assertStatus(200);
+
+        $this->assertSame(
+            20000,
+            Wallet::where('type', Wallet::TYPE_PARTNER)->where('user_id', $warung1->owner_id)->firstOrFail()->pending_balance
+        );
+        $this->assertSame(
+            20000,
+            Wallet::where('type', Wallet::TYPE_PARTNER)->where('user_id', $warung2->owner_id)->firstOrFail()->pending_balance
+        );
+        $this->assertSame(1500, Wallet::where('type', Wallet::TYPE_PLATFORM)->firstOrFail()->available_balance);
+        $this->assertSame(40000, (int) WalletTransaction::where('type', WalletTransaction::TYPE_HOLD)->sum('amount'));
+    }
+
+    public function test_multi_warung_checkout_rejected_when_one_warung_is_closed(): void
+    {
+        $customer = User::factory()->create();
+        $warung1 = $this->createApprovedWarung();
+        $warung2 = $this->createApprovedWarung(['is_open' => false]);
+        $menu1 = $this->createMenuForWarung($warung1);
+        $menu2 = $this->createMenuForWarung($warung2);
+
+        Sanctum::actingAs($customer);
+
+        $this->postJson('/api/v1/orders', [
+            'items' => [
+                ['menu_id' => $menu1->id, 'qty' => 1],
+                ['menu_id' => $menu2->id, 'qty' => 1],
+            ],
+            'pickup_time' => $this->futurePickupTime(),
+        ])->assertStatus(422)
+            ->assertJsonValidationErrors('warung');
+
+        $this->assertSame(0, Order::count());
     }
 }

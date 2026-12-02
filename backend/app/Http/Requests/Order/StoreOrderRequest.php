@@ -30,6 +30,7 @@ class StoreOrderRequest extends FormRequest
             foreach ($this->input('items') as $item) {
                 if (! is_array($item)) {
                     $normalized[] = $item;
+
                     continue;
                 }
 
@@ -40,6 +41,7 @@ class StoreOrderRequest extends FormRequest
 
                 $normalized[] = [
                     'menu_id' => $item['menu_id'] ?? null,
+                    'warung_id' => $item['warung_id'] ?? null,
                     'qty' => $item['qty'] ?? null,
                     'addon_id' => $addonIds,
                 ];
@@ -54,6 +56,7 @@ class StoreOrderRequest extends FormRequest
         return [
             'items' => ['required', 'array', 'min:1'],
             'items.*.menu_id' => ['required', 'integer', 'exists:menus,id'],
+            'items.*.warung_id' => ['nullable', 'integer', 'exists:warungs,id'],
             'items.*.qty' => ['required', 'integer', 'min:1', 'max:20'],
             'items.*.addon_id' => ['nullable', 'array'],
             'items.*.addon_id.*' => ['integer', 'exists:menu_addons,id'],
@@ -71,6 +74,8 @@ class StoreOrderRequest extends FormRequest
             'items.*.menu_id.required' => 'Menu wajib dipilih.',
             'items.*.menu_id.integer' => 'ID menu harus berupa angka.',
             'items.*.menu_id.exists' => 'Menu tidak ditemukan.',
+            'items.*.warung_id.integer' => 'ID warung harus berupa angka.',
+            'items.*.warung_id.exists' => 'Warung tidak ditemukan.',
             'items.*.qty.required' => 'Jumlah pesanan wajib diisi.',
             'items.*.qty.integer' => 'Jumlah pesanan harus berupa angka.',
             'items.*.qty.min' => 'Jumlah pesanan minimal 1.',
