@@ -3,6 +3,7 @@ import { Store, UtensilsCrossed } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import FloatingCartButton from "../components/FloatingCartButton";
 import PageHeader from "../components/PageHeader";
+import Skeleton from "../components/Skeleton";
 import WarungCard from "../components/WarungCard";
 import { getCategories, getWarungs } from "../lib/api";
 
@@ -48,7 +49,7 @@ export default function Warung() {
       {isLoading ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-6">
           {[1, 2, 3].map((i) => (
-            <div key={i} className="h-64 rounded-3xl bg-white border border-blue-100 animate-pulse" />
+            <Skeleton key={i} className="h-64 rounded-3xl" />
           ))}
         </div>
       ) : filteredWarung.length > 0 ? (

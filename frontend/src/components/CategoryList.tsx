@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
 import { getCategories } from "../lib/api";
+import Skeleton from "./Skeleton";
 
 export interface CategoryItem {
   id: string;
@@ -49,9 +50,9 @@ export default function CategoryList() {
       {isLoading ? (
         <div className="flex gap-3 overflow-x-auto pb-2 pt-1 md:grid md:grid-cols-4 md:gap-4">
           {[1, 2, 3, 4].map((i) => (
-            <div
+            <Skeleton
               key={i}
-              className="w-[86px] min-w-[86px] h-[86px] md:w-full md:h-28 rounded-2xl md:rounded-3xl bg-white border border-blue-100 animate-pulse"
+              className="w-[86px] min-w-[86px] h-[86px] md:w-full md:h-28 rounded-2xl md:rounded-3xl"
             />
           ))}
         </div>
