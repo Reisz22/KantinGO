@@ -107,56 +107,76 @@ export default function Cart() {
                   (sum, a) => sum + (a.hargaTambahan || 0),
                   0
                 );
+                const itemImage =
+                  item.menu?.gambar ||
+                  item.menu?.imageUrl ||
+                  "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=500&auto=format&fit=crop&q=80";
 
                 return (
                   <div
                     key={item.id}
-                    className="py-4 first:pt-0 last:pb-0 space-y-2"
+                    className="py-4 first:pt-0 last:pb-0 flex items-start gap-3.5 sm:gap-4"
                   >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex-1">
-                        <h4 className="font-bold text-sm md:text-base text-navy">
-                          {item.menu?.nama || `Menu #${item.menuId}`}
-                        </h4>
-                        <p className="text-xs font-semibold text-primary mt-0.5">
-                          {formatRupiah(item.hargaSatuan + addOnsTotal)} / porsi
-                        </p>
-
-                        {item.addOns && item.addOns.length > 0 && (
-                          <div className="flex flex-wrap gap-1 mt-1.5">
-                            {item.addOns.map((add, idx) => (
-                              <span
-                                key={idx}
-                                className="text-[10px] bg-slate-100 text-navy/70 px-2 py-0.5 rounded-md"
-                              >
-                                {add.nama}
-                              </span>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => removeItem(item.id)}
-                        className="text-slate-400 hover:text-rose-600 p-1 rounded-lg transition-colors cursor-pointer"
-                        aria-label={`Hapus ${item.menu?.nama || "menu"} dari keranjang`}
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                    {/* Thumbnail Menu */}
+                    <div className="relative w-16 h-16 sm:w-20 sm:h-20 rounded-2xl overflow-hidden bg-slate-100 shrink-0 border border-blue-50">
+                      <img
+                        src={itemImage}
+                        alt={item.menu?.nama || "Menu"}
+                        onError={(e) => {
+                          e.currentTarget.src =
+                            "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=500&auto=format&fit=crop&q=80";
+                        }}
+                        className="w-full h-full object-cover"
+                        loading="lazy"
+                      />
                     </div>
 
-                    <div className="flex items-center justify-between pt-1">
-                      <QtyStepper
-                        value={item.jumlah}
-                        onChange={(newVal) => updateQty(item.id, newVal)}
-                        min={0}
-                        max={50}
-                        size="sm"
-                      />
-                      <span className="font-bold text-sm md:text-base text-navy">
-                        {formatRupiah(itemSubtotal(item))}
-                      </span>
+                    <div className="flex-1 min-w-0 space-y-2">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex-1 min-w-0">
+                          <h4 className="font-bold text-sm md:text-base text-navy line-clamp-1">
+                            {item.menu?.nama || `Menu #${item.menuId}`}
+                          </h4>
+                          <p className="text-xs font-semibold text-primary mt-0.5">
+                            {formatRupiah(item.hargaSatuan + addOnsTotal)} / porsi
+                          </p>
+
+                          {item.addOns && item.addOns.length > 0 && (
+                            <div className="flex flex-wrap gap-1 mt-1.5">
+                              {item.addOns.map((add, idx) => (
+                                <span
+                                  key={idx}
+                                  className="text-[10px] bg-slate-100 text-navy/70 px-2 py-0.5 rounded-md"
+                                >
+                                  {add.nama}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => removeItem(item.id)}
+                          className="text-slate-400 hover:text-rose-600 p-1 rounded-lg transition-colors cursor-pointer"
+                          aria-label={`Hapus ${item.menu?.nama || "menu"} dari keranjang`}
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+
+                      <div className="flex items-center justify-between pt-1">
+                        <QtyStepper
+                          value={item.jumlah}
+                          onChange={(newVal) => updateQty(item.id, newVal)}
+                          min={0}
+                          max={50}
+                          size="sm"
+                        />
+                        <span className="font-bold text-sm md:text-base text-navy">
+                          {formatRupiah(itemSubtotal(item))}
+                        </span>
+                      </div>
                     </div>
                   </div>
                 );
