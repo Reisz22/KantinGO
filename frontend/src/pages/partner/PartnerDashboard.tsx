@@ -19,6 +19,7 @@ import {
   useAutoRefresh,
 } from "../../lib/useAutoRefresh";
 import { showToast } from "../../lib/toast";
+import Skeleton from "../../components/Skeleton";
 
 export default function PartnerDashboard() {
   const [stats, setStats] = useState<{
@@ -175,7 +176,7 @@ export default function PartnerDashboard() {
       {loading ? (
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
           {[1, 2, 3].map((idx) => (
-            <div key={idx} className="bg-white rounded-2xl p-5 shadow-xs animate-pulse h-24" />
+            <Skeleton key={idx} className="rounded-2xl h-24" />
           ))}
         </div>
       ) : (
