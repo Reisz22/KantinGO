@@ -12,6 +12,7 @@ import { Link, useParams } from "react-router-dom";
 import PageHeader from "../components/PageHeader";
 import { getReviews, getWarungById } from "../lib/api";
 import type { Review } from "../lib/mock/types";
+import Skeleton from "../components/Skeleton";
 
 export default function WarungProfile() {
   const { warungId } = useParams<{ warungId: string }>();
@@ -54,8 +55,8 @@ export default function WarungProfile() {
   if (isWarungLoading) {
     return (
       <div className="w-full max-w-6xl mx-auto px-4 md:px-6 lg:px-8 py-8 space-y-6">
-        <div className="h-32 rounded-3xl bg-white border border-blue-100 animate-pulse" />
-        <div className="h-64 rounded-3xl bg-white border border-blue-100 animate-pulse" />
+        <Skeleton className="h-32 rounded-3xl" />
+        <Skeleton className="h-64 rounded-3xl" />
       </div>
     );
   }

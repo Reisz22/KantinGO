@@ -8,6 +8,7 @@ import PageHeader from "../components/PageHeader";
 import WarungCard from "../components/WarungCard";
 import { searchAll } from "../lib/api";
 import { useCart } from "../lib/cart";
+import Skeleton from "../components/Skeleton";
 
 export default function Search() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -71,7 +72,7 @@ export default function Search() {
         isLoading ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {[1, 2, 3].map((i) => (
-              <div key={i} className="h-36 rounded-3xl bg-white border border-blue-100 animate-pulse" />
+              <Skeleton key={i} className="h-36 rounded-3xl" />
             ))}
           </div>
         ) : hasResults ? (
