@@ -8,7 +8,7 @@
 ![TailwindCSS](https://img.shields.io/badge/TailwindCSS-4-06B6D4?logo=tailwindcss&logoColor=white)
 ![Laravel](https://img.shields.io/badge/Laravel-13-FF2D20?logo=laravel&logoColor=white)
 ![PHP](https://img.shields.io/badge/PHP-8.3-777BB4?logo=php&logoColor=white)
-![MariaDB](https://img.shields.io/badge/MariaDB-Aiven-003545?logo=mariadb&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Aiven_Free-4169E1?logo=postgresql&logoColor=white)
 ![Vercel](https://img.shields.io/badge/Deploy-Vercel-000000?logo=vercel&logoColor=white)
 
 > 📄 **Catatan:** Dokumen ini disusun sebagai **cheatsheet presentasi UAS** sekaligus panduan teknis yang ramah pemula. Semua informasi mengacu langsung pada kode asli di repositori ini.
@@ -75,7 +75,7 @@ KantinGO menghadirkan sistem **pre-order & pick-up** berbasis web:
 | **qrcode.react** | Komponen React untuk mengubah teks URL pembayaran menjadi gambar QR Code. | Praktis untuk menampilkan QRIS simulasi langsung di browser. |
 | **Laravel 13 (PHP 8.3)** | Framework backend untuk membuat REST API, logika bisnis, dan akses database. | Struktur rapi (MVC + Service + Policy), keamanan bawaan kuat, dan cepat dikembangkan. |
 | **Laravel Sanctum** | Sistem autentikasi berbasis API Token (*Bearer Token*). | Ringan, cocok untuk arsitektur frontend-backend terpisah (SPA + REST API). |
-| **MariaDB (Aiven)** | Sistem basis data relasional (SQL) untuk menyimpan seluruh data aplikasi. | Stabil, mendukung transaksi ACID (penting untuk saldo dompet & stok), dan kompatibel dengan MySQL/Laravel. |
+| **PostgreSQL (Aiven)** | Sistem basis data relasional (SQL) untuk menyimpan seluruh data aplikasi. | Mendukung transaksi ACID (penting untuk saldo dompet & stok), fitur *partial unique index*, dan **gratis** di-hosting lewat paket Free Tier Aiven. |
 | **Vercel** | Platform hosting *serverless* untuk frontend statis dan backend PHP (`vercel-php`). | Gratis untuk proyek kuliah, deploy otomatis dari GitHub, dan mendukung cron job bawaan. |
 | **pnpm 12 & Composer 2** | *Package manager* untuk menginstal library JavaScript (`pnpm`) dan PHP (`composer`). | `pnpm` hemat ruang disk dan mendukung monorepo; `composer` standar industri PHP. |
 
@@ -83,7 +83,7 @@ KantinGO menghadirkan sistem **pre-order & pick-up** berbasis web:
 
 ## 4. Arsitektur Sistem
 
-KantinGO menggunakan arsitektur **Monorepo** (satu repositori berisi `frontend/` dan `backend/`) yang di-deploy di **Vercel** dan terhubung ke database **MariaDB di Aiven**.
+KantinGO menggunakan arsitektur **Monorepo** (satu repositori berisi `frontend/` dan `backend/`) yang di-deploy di **Vercel** dan terhubung ke database **PostgreSQL gratis di Aiven**.
 
 ```mermaid
 flowchart LR
@@ -96,7 +96,7 @@ flowchart LR
     end
 
     subgraph External["🔌 Layanan Eksternal & Modul"]
-        DB[("🗄️ MariaDB<br/>(Aiven Cloud)")]
+        DB[("🐘 PostgreSQL<br/>(Aiven Free Tier)")]
         SMTP["📧 SMTP Server<br/>(Kirim Email OTP)"]
         QRIS["💳 Simulator QRIS<br/>(Internal PaymentGateway)"]
     end
@@ -229,7 +229,7 @@ KantinGO/
 
 ## 7. Skema Database
 
-Database MariaDB memiliki tabel inti berikut (di luar tabel bawaan Laravel seperti `sessions`, `cache`, `jobs`, `personal_access_tokens`):
+Database PostgreSQL memiliki tabel inti berikut (di luar tabel bawaan Laravel seperti `sessions`, `cache`, `jobs`, `personal_access_tokens`):
 
 ```mermaid
 erDiagram
@@ -271,15 +271,19 @@ erDiagram
 
 ---
 
-## 8. Deployment (Vercel & Aiven)
+## 8. Deployment (Vercel + PostgreSQL Aiven Gratis)
 
-Project ini dikonfigurasi untuk berjalan secara **serverless** di **Vercel** (memakai `vercel.json` di root) dan database **MariaDB** di **Aiven** (juga terdapat `backend/Procfile` jika ingin deploy backend ke PaaS seperti Heroku/Railway).
+Project ini dirancang khusus agar bisa di-hosting **100% gratis** untuk kebutuhan produksi/demo UAS dengan kombinasi **Vercel** (Frontend + Backend Serverless) dan **Aiven Free Tier** (Database PostgreSQL). *(Di repo juga tersedia `backend/Procfile` jika suatu saat ingin memindahkan backend ke PaaS seperti Heroku/Railway.)*
 
-### Arsitektur Deployment di `vercel.json`
-- **Build Frontend:** `frontend/package.json` di-build dengan `@vercel/static-build` menghasilkan folder `dist/`.
-- **Build Backend:** `backend/api/index.php` dijalankan menggunakan runtime `vercel-php@0.7.3`.
-- **Routing:** Semua request ke `/api/*` dan `/sanctum/*` diarahkan ke Laravel (`backend/api/index.php`), sedangkan rute lainnya diarahkan ke Frontend React (`index.html`).
-- **Cron Job:** Vercel memanggil `/api/v1/cron/cleanup-unverified` setiap hari pukul `03:00` UTC untuk membersihkan akun yang tidak kunjung verifikasi email.
+### Mengapa Kombinasi Laravel + PostgreSQL (Aiven) + Vercel?
+1. **Aiven Free Tier untuk PostgreSQL:** Aiven menyediakan layanan *Managed PostgreSQL* gratis yang aktif 24/7 dan dapat diakses dari internet dengan koneksi aman (SSL/TLS). Karena itu, konfigurasi [config/database.php](file:///home/athar/Documents/GitHub/KantinGO/backend/config/database.php) dan migrasi Laravel (`2026_11_25_140000`, `2026_12_01_000000`, `2026_12_02_000002`) sudah dilengkapi dukungan khusus driver `pgsql` (termasuk *check constraint* dan *partial unique index* `WHERE status = 'pending'`).
+2. **Vercel Menjalankan Frontend & Backend Sekaligus:** Vercel tidak hanya meng-host React statis, tetapi juga menjalankan Laravel secara *serverless* lewat runtime PHP (`vercel-php@0.7.3`) melalui entry point `backend/api/index.php`.
+3. **Penyesuaian Serverless di `vercel.json`:**
+   - **Routing Monorepo:** Request ke `/api/*` dan `/sanctum/*` diteruskan ke `backend/api/index.php`, sedangkan path lainnya diarahkan ke hasil build React (`frontend/dist/`).
+   - **Filesystem Read-Only:** Karena Vercel serverless tidak menyimpan file lokal secara permanen, cache Laravel (`APP_CONFIG_CACHE`, `APP_ROUTES_CACHE`, `VIEW_COMPILED_PATH`, dll.) diarahkan ke `/tmp`.
+   - **Session & Cache di Database:** `SESSION_DRIVER=database` dan `CACHE_STORE=database` agar data sesi/cache tersimpan aman di PostgreSQL Aiven, bukan di memory container yang bisa mati kapan saja.
+   - **Logging & Hashing:** `LOG_CHANNEL=stderr` agar error PHP/Laravel langsung terlihat di Vercel Logs, serta `HASH_DRIVER=bcrypt` (`BCRYPT_ROUNDS=11`) agar optimal di runtime `vercel-php`.
+   - **Vercel Cron Job:** Memanggil `/api/v1/cron/cleanup-unverified` setiap hari pukul `03:00` UTC untuk membersihkan akun yang tidak kunjung verifikasi email.
 
 ### Environment Variables yang Dibutuhkan
 *(Hanya nama variabel — **jangan pernah** menuliskan nilai asli/rahasia di README atau Git!)*
@@ -289,8 +293,8 @@ Project ini dikonfigurasi untuk berjalan secara **serverless** di **Vercel** (me
 |---------------|--------|
 | `APP_NAME`, `APP_ENV`, `APP_KEY`, `APP_DEBUG`, `APP_URL` | Identitas aplikasi, mode `production`, dan kunci enkripsi Laravel. |
 | `FRONTEND_URL` | URL frontend produksi (dipakai untuk aturan CORS & link QRIS). |
-| `DB_CONNECTION`, `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD` | Koneksi ke database MariaDB Aiven. |
-| `MYSQL_ATTR_SSL_CA` | Path/sertifikat SSL CA jika Aiven mewajibkan koneksi SSL terenkripsi *(cek konfigurasi Aiven Anda)*. |
+| `DB_CONNECTION`, `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD` | Koneksi ke database PostgreSQL Aiven (`DB_CONNECTION=pgsql`). |
+| `DB_SSLMODE` | Mode SSL koneksi PostgreSQL Aiven (diatur `require` di produksi; default `prefer` di [database.php](file:///home/athar/Documents/GitHub/KantinGO/backend/config/database.php)). |
 | `PAYMENT_DRIVER`, `PAYMENT_SIMULATOR_ENABLED` | Pengaturan driver pembayaran (`simulator`) dan izin aktif/tidaknya simulator. |
 | `PLATFORM_FEE_PERCENT`, `PAYOUT_MIN_AMOUNT`, `WALLET_ADMIN_FEE` | Pengaturan biaya platform & batas minimal penarikan dana mitra. |
 | `MAIL_MAILER`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM_ADDRESS` | Konfigurasi SMTP untuk mengirim email kode OTP. |
@@ -311,9 +315,9 @@ Project ini dikonfigurasi untuk berjalan secara **serverless** di **Vercel** (me
 - **Git**
 - **Node.js** versi >= 22
 - **pnpm** versi 12 (`corepack enable && corepack prepare pnpm@12.18.0 --activate`)
-- **PHP** versi >= 8.3 (dengan ekstensi `pdo_mysql`, `mbstring`, `openssl`, `xml`, `curl`, `zip`, `ctype`, `fileinfo`, `tokenizer`)
+- **PHP** versi >= 8.3 (dengan ekstensi `pdo_pgsql` / `pdo_mysql`, `mbstring`, `openssl`, `xml`, `curl`, `zip`, `ctype`, `fileinfo`, `tokenizer`)
 - **Composer** versi 2
-- **MariaDB** (atau MySQL lokal via XAMPP/Laragon/Docker)
+- **PostgreSQL** (disarankan, sama dengan Aiven) atau MariaDB/MySQL lokal via Laragon/Docker
 
 ### Langkah Instalasi
 1. **Clone repositori & install dependensi root/frontend:**
@@ -327,14 +331,14 @@ Project ini dikonfigurasi untuk berjalan secara **serverless** di **Vercel** (me
    cd backend
    composer install
    ```
-3. **Siapkan database MariaDB lokal:**
-   Buat database bernama `kantingo` dengan collation `utf8mb4_unicode_ci`.
+3. **Siapkan database lokal (PostgreSQL / MariaDB):**
+   Buat database baru bernama `kantingo` di PostgreSQL lokal (atau langsung hubungkan ke instance PostgreSQL Aiven).
 4. **Konfigurasi environment backend:**
    ```bash
    cp .env.example .env
    php artisan key:generate
    ```
-   Buka `backend/.env`, sesuaikan `DB_USERNAME`, `DB_PASSWORD`, set `APP_ENV=local`, `APP_DEBUG=true`, `PAYMENT_SIMULATOR_ENABLED=true`, dan isi `SEED_PASSWORD=password123` (bebas).
+   Buka `backend/.env`, ubah `DB_CONNECTION=pgsql` (catatan: template `.env.example` masih berisi default `mariadb`, sesuaikan ke `pgsql` + `DB_PORT=5432` untuk PostgreSQL lokal atau port Aiven), isi `DB_USERNAME` & `DB_PASSWORD`, set `APP_ENV=local`, `APP_DEBUG=true`, `PAYMENT_SIMULATOR_ENABLED=true`, dan isi `SEED_PASSWORD=password123` (bebas).
 5. **Jalankan migrasi & data awal (seeder):**
    ```bash
    php artisan migrate
@@ -377,7 +381,7 @@ Password semua akun sesuai nilai `SEED_PASSWORD` di `backend/.env`:
 2. **Checkout Multi-Warung & Idempotency:** Satu kali checkout bisa membeli dari beberapa warung sekaligus (`checkout_group_id`) dan aman dari klik ganda berkat `Idempotency-Key`.
 3. **Escrow / Wallet Bertahap:** Uang pembayaran masuk ke saldo `pending` mitra dulu saat lunas, dan baru berpindah ke saldo `available` (bisa ditarik) setelah pembeli mengonfirmasi pesanan diambil.
 4. **Keamanan Berlapis:** Password di-hash (`argon2id`/`bcrypt`), verifikasi OTP email, token Sanctum kedaluwarsa 12 jam, rate limiting login, hingga *audit log*.
-5. **Arsitektur Modern & Serverless:** Frontend React 19 + TypeScript berkomunikasi dengan REST API Laravel 13, di-deploy di Vercel dengan database MariaDB di Aiven.
+5. **Arsitektur Modern & Serverless:** Frontend React 19 + TypeScript berkomunikasi dengan REST API Laravel 13, di-deploy di Vercel dengan database PostgreSQL gratis di Aiven.
 
 ### ⚖️ Kelebihan & Keterbatasan Project
 | Kelebihan | Keterbatasan |
@@ -408,8 +412,8 @@ Password semua akun sesuai nilai `SEED_PASSWORD` di `backend/.env`:
 6. **Bagaimana cara aplikasi menangani jika ada user memesan dari 2 warung berbeda sekaligus?**
    > Backend secara otomatis memecah keranjang menjadi 2 record `orders` (satu per warung) yang diikat dengan satu `checkout_group_id` yang sama, sehingga pembeli cukup melakukan **satu kali pembayaran QRIS** untuk total gabungan kedua warung tersebut.
 
-7. **Kenapa memakai MariaDB di Aiven dan hosting di Vercel?**
-   > Vercel memudahkan deployment monorepo (frontend statis + serverless PHP) langsung dari GitHub secara gratis, sedangkan Aiven menyediakan layanan *managed* MariaDB di cloud sehingga database tetap persisten dan bisa diakses dari mana saja.
+7. **Kenapa memakai PostgreSQL di Aiven dan hosting di Vercel?**
+   > Aiven menyediakan paket **Free Tier untuk PostgreSQL** yang aktif 24/7 dan mendukung koneksi SSL (`DB_SSLMODE=require`), sehingga kami tidak perlu biaya sewa VPS. Di sisi lain, Vercel bisa menjalankan **Frontend React** sekaligus **Backend Laravel (serverless via `vercel-php`)** dari satu monorepo GitHub secara gratis. Di Laravel sendiri, migrasi kami sudah mendukung fitur khusus PostgreSQL seperti *partial unique index* untuk mencegah double payment.
 
 8. **Apakah aplikasi ini sudah diuji?**
    > Ya, di backend tersedia *Feature Tests* (`backend/tests/Feature/`) yang menguji autentikasi, OTP, alur order & pembayaran, dompet & penarikan dana, hak akses mitra/admin, serta audit keamanan.
