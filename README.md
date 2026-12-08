@@ -1,270 +1,434 @@
-# KantinGO
+# 🍱 KantinGO
 
-**KantinGO** adalah aplikasi web pick-up makanan dari kantin mitra — pelanggan memesan, memilih waktu pengambilan, dan membayar lewat QRIS, lalu tinggal ambil di warung tanpa antre.
+**Pesan makanan kantin kampus lebih cepat — pilih menu, tentukan jam ambil, bayar lewat QRIS, lalu ambil di warung tanpa antre.**
 
-> Monorepo **pnpm**: `frontend/` (React 19 + TypeScript + Vite 6 + TailwindCSS 4) dan `backend/` (Laravel 11 + MariaDB + Sanctum).
+![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
+![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?logo=typescript&logoColor=white)
+![Vite](https://img.shields.io/badge/Vite-6-646CFF?logo=vite&logoColor=white)
+![TailwindCSS](https://img.shields.io/badge/TailwindCSS-4-06B6D4?logo=tailwindcss&logoColor=white)
+![Laravel](https://img.shields.io/badge/Laravel-13-FF2D20?logo=laravel&logoColor=white)
+![PHP](https://img.shields.io/badge/PHP-8.3-777BB4?logo=php&logoColor=white)
+![MariaDB](https://img.shields.io/badge/MariaDB-Aiven-003545?logo=mariadb&logoColor=white)
+![Vercel](https://img.shields.io/badge/Deploy-Vercel-000000?logo=vercel&logoColor=white)
 
----
-
-## Prasyarat
-
-Pastikan semua alat berikut sudah terpasang sebelum memulai:
-
-| Alat | Versi minimum | Cara cek |
-|------|--------------|----------|
-| **Git** | — | `git --version` |
-| **Node.js** | 22 | `node -v` |
-| **pnpm** | 12 | `pnpm -v` |
-| **PHP** | 8.3 | `php -v` |
-| **Composer** | 2 | `composer --version` |
-| **MariaDB** | 10.6 | `mariadb --version` |
-
-### Ekstensi PHP yang wajib aktif
-`pdo_mysql`, `mbstring`, `openssl`, `xml`, `curl`, `zip`, `ctype`, `fileinfo`, `tokenizer`
-
-Cek dengan: `php -m | grep -E "pdo_mysql|mbstring|openssl|xml|curl|zip|ctype|fileinfo|tokenizer"`
-
-### Mengaktifkan pnpm via Corepack (jika belum ada)
-```bash
-corepack enable
-corepack prepare pnpm@12.18.0 --activate
-```
+> 📄 **Catatan:** Dokumen ini disusun sebagai **cheatsheet presentasi UAS** sekaligus panduan teknis yang ramah pemula. Semua informasi mengacu langsung pada kode asli di repositori ini.
 
 ---
 
-## Instalasi & Setup Pertama Kali
+## 1. Latar Belakang & Tujuan
 
-### 1. Clone repositori
-```bash
-git clone https://github.com/athartartar/KantinGO.git
-cd KantinGO
-```
+### Masalah yang Diselesaikan
+Saat jam istirahat kampus, kantin selalu penuh. Mahasiswa harus mengantre dua kali (antre pesan + antre bayar), sementara penjual kewalahan mencatat pesanan manual dan menghitung kembalian.
 
-### 2. Install dependensi frontend & root
-```bash
-pnpm install
-```
+### Target Pengguna
+| Peran | Siapa Mereka? | Role di Sistem |
+|-------|---------------|----------------|
+| 👤 **Pembeli** | Mahasiswa, dosen, atau staf kampus | `customer` |
+| 🏪 **Mitra / Warung** | Pemilik stan/warung di dalam kantin | `warung_owner` |
+| 🛡️ **Admin** | Pengelola sistem KantinGO | `admin` |
 
-### 3. Install dependensi backend
-```bash
-cd backend
-composer install
-```
-
-### 4. Buat database
-Jalankan MariaDB, lalu buat database baru:
-
-```bash
-# Lewat terminal (login sebagai root atau user yang punya akses)
-mariadb -u root -p -e "CREATE DATABASE IF NOT EXISTS kantingo CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
-```
-
-Atau lewat phpMyAdmin / Laragon GUI: buat database bernama **`kantingo`** dengan collation **`utf8mb4_unicode_ci`**.
-
-> **Opsional tapi direkomendasikan**: buat user khusus agar tidak pakai root.
-> ```sql
-> CREATE USER 'kantingo_app'@'localhost' IDENTIFIED BY 'password_kamu';
-> GRANT ALL PRIVILEGES ON kantingo.* TO 'kantingo_app'@'localhost';
-> FLUSH PRIVILEGES;
-> ```
-
-### 5. Konfigurasi environment backend
-
-Masuk ke folder `backend/` (jika belum):
-```bash
-# Dari root KantinGO, sudah di dalam backend/ setelah langkah 3
-cp .env.example .env
-php artisan key:generate
-```
-
-Buka `backend/.env` dan sesuaikan bagian ini:
-
-```env
-APP_ENV=local
-APP_DEBUG=true
-
-DB_CONNECTION=mariadb
-DB_HOST=127.0.0.1
-DB_PORT=3306
-DB_DATABASE=kantingo
-DB_USERNAME=root          # atau kantingo_app jika pakai user khusus
-DB_PASSWORD=              # isi password MariaDB kamu
-
-FRONTEND_URL=http://localhost:5173
-
-# Password untuk semua akun demo (seed data) — bebas diisi apa saja
-SEED_PASSWORD=password123
-```
-
-> **Jangan pernah commit file `.env` ke Git** — sudah di-ignore otomatis oleh `.gitignore`.
-
-### 6. Migrasi dan seed database
-
-```bash
-# Masih di dalam backend/
-php artisan migrate
-php artisan db:seed
-```
-
-Perintah `db:seed` akan membuat tabel-tabel dan mengisi data demo:
-- **5 warung** di 2 kantin
-- **30+ menu** lengkap dengan addon
-- **Voucher** diskon dan poin
-- **Review** produk
-- **Akun pengguna** siap login (lihat tabel di bawah)
-
-Kembali ke root proyek:
-```bash
-cd ..
-```
-
-### 7. Konfigurasi environment frontend
-
-```bash
-# Dari root KantinGO
-cp frontend/.env.example frontend/.env
-```
-
-Isi `frontend/.env` sudah benar secara default:
-```env
-VITE_API_URL=http://localhost:8000/api/v1
-VITE_USE_MOCK=false
-```
-
-Tidak perlu diubah untuk development lokal.
+### Solusi KantinGO
+KantinGO menghadirkan sistem **pre-order & pick-up** berbasis web:
+1. Pembeli memilih menu dari berbagai warung, menentukan jam pengambilan (*pickup time*), dan membayar non-tunai via QRIS.
+2. Mitra menerima pesanan yang sudah lunas secara otomatis, menyiapkan makanan, lalu menandai pesanan siap diambil.
+3. Admin memverifikasi pendaftaran warung baru dan memantau ringkasan dompet platform.
 
 ---
 
-## Menjalankan Aplikasi
+## 2. Fitur Utama
 
+### 👤 Pembeli (`customer`)
+- **Registrasi & Verifikasi OTP Email:** Daftar akun baru dan verifikasi kode 6 digit via email.
+- **Jelajah Kantin & Warung:** Lihat daftar kantin, warung, kategori, menu populer, dan pencarian.
+- **Detail Menu & Add-on:** Pilih varian/tambahan menu (*addon*) serta catatan khusus sebelum masuk keranjang.
+- **Keranjang Multi-Warung:** Tambah menu dari satu atau beberapa warung sekaligus dalam satu kali checkout.
+- **Checkout & Jadwal Ambil:** Pilih jam pengambilan (sesuai jam buka warung), pakai voucher, dan kirim order aman dari *double-click* (`Idempotency-Key`).
+- **Pembayaran QRIS:** Tampilkan QR Code dengan batas waktu 15 menit dan deteksi lunas otomatis (*auto-refresh*).
+- **Pantau Status & Konfirmasi Ambil:** Lacak status (`menunggu_pembayaran` → `diproses` → `siap` → `selesai`) dan konfirmasi saat makanan diambil.
+- **Poin, Voucher & Ulasan:** Dapatkan poin otomatis setiap pesanan selesai, tukar poin jadi voucher, dan beri rating/ulasan ke warung.
+- **Struk & Notifikasi:** Lihat struk digital pesanan dan notifikasi perubahan status pesanan.
+
+### 🏪 Mitra / Warung (`warung_owner`)
+- **Pendaftaran Warung:** Daftar sebagai mitra (status awal `pending` menunggu persetujuan admin).
+- **Dashboard Statistik:** Pantau ringkasan pendapatan dan pesanan harian/bulanan.
+- **Kelola Status Warung:** Buka/tutup warung secara instan (*toggle open*) dan edit profil/jam buka warung.
+- **Kelola Menu & Add-on:** Tambah, edit, hapus menu, atur ketersediaan stok, dan kelola opsi tambahan (*addon*).
+- **Kelola Pesanan Masuk:** Lihat pesanan yang sudah dibayar dan ubah status dari `diproses` menjadi `siap`.
+- **Dompet & Penarikan Dana:** Pantau saldo tertahan (*pending*) dan saldo tersedia (*available*), atur rekening bank, serta ajukan penarikan saldo (*withdrawal*).
+
+### 🛡️ Admin (`admin`)
+- **Persetujuan Mitra:** Tinjau daftar warung pendaftar baru, lalu setujui (*approve*) atau tolak (*reject* beserta alasan).
+- **Ringkasan Keuangan Platform:** Pantau rekap total saldo dompet seluruh warung dan transaksi platform.
+
+---
+
+## 3. Tech Stack
+
+| Teknologi | Fungsi | Alasan Dipilih |
+|-----------|--------|----------------|
+| **React 19** | Library JavaScript untuk membangun tampilan antarmuka (UI) interaktif. | Populer, berbasis komponen yang mudah dipakai ulang, dan responsif di mobile maupun desktop. |
+| **TypeScript 5.7** | Bahasa pemrograman di atas JavaScript yang punya pengecekan tipe data. | Mencegah error salah tipe data sejak sebelum kode dijalankan (*compile-time*). |
+| **Vite 6** | Alat *build* dan *dev server* super cepat untuk frontend. | Waktu *startup* dan *hot reload* jauh lebih cepat dibanding bundler lama. |
+| **TailwindCSS 4** | Framework CSS berbasis *utility class* (langsung pakai class seperti `p-4`, `bg-orange-500`). | Desain UI konsisten dan cepat dibuat tanpa menulis banyak file CSS terpisah. |
+| **TanStack Query 5** | Library untuk mengambil, menyimpan (*cache*), dan menyinkronkan data dari API. | Mengurangi request berulang dan mempermudah loading/error state. |
+| **React Router 7** | Mengatur perpindahan halaman (*routing*) di frontend tanpa reload browser. | Pengalaman terasa seperti aplikasi mobile (*Single Page Application*). |
+| **qrcode.react** | Komponen React untuk mengubah teks URL pembayaran menjadi gambar QR Code. | Praktis untuk menampilkan QRIS simulasi langsung di browser. |
+| **Laravel 13 (PHP 8.3)** | Framework backend untuk membuat REST API, logika bisnis, dan akses database. | Struktur rapi (MVC + Service + Policy), keamanan bawaan kuat, dan cepat dikembangkan. |
+| **Laravel Sanctum** | Sistem autentikasi berbasis API Token (*Bearer Token*). | Ringan, cocok untuk arsitektur frontend-backend terpisah (SPA + REST API). |
+| **MariaDB (Aiven)** | Sistem basis data relasional (SQL) untuk menyimpan seluruh data aplikasi. | Stabil, mendukung transaksi ACID (penting untuk saldo dompet & stok), dan kompatibel dengan MySQL/Laravel. |
+| **Vercel** | Platform hosting *serverless* untuk frontend statis dan backend PHP (`vercel-php`). | Gratis untuk proyek kuliah, deploy otomatis dari GitHub, dan mendukung cron job bawaan. |
+| **pnpm 12 & Composer 2** | *Package manager* untuk menginstal library JavaScript (`pnpm`) dan PHP (`composer`). | `pnpm` hemat ruang disk dan mendukung monorepo; `composer` standar industri PHP. |
+
+---
+
+## 4. Arsitektur Sistem
+
+KantinGO menggunakan arsitektur **Monorepo** (satu repositori berisi `frontend/` dan `backend/`) yang di-deploy di **Vercel** dan terhubung ke database **MariaDB di Aiven**.
+
+```mermaid
+flowchart LR
+    User["👤 Pembeli / 🏪 Mitra / 🛡️ Admin<br/>(Browser / HP)"]
+
+    subgraph Vercel["☁️ Vercel (Region bom1)"]
+        FE["⚛️ Frontend SPA<br/>(React + Vite Static Build)"]
+        BE["🐘 Backend REST API<br/>(Laravel 13 via vercel-php)"]
+        Cron["⏰ Vercel Cron<br/>(03:00 UTC Harian)"]
+    end
+
+    subgraph External["🔌 Layanan Eksternal & Modul"]
+        DB[("🗄️ MariaDB<br/>(Aiven Cloud)")]
+        SMTP["📧 SMTP Server<br/>(Kirim Email OTP)"]
+        QRIS["💳 Simulator QRIS<br/>(Internal PaymentGateway)"]
+    end
+
+    User -->|"1. Akses Web (HTTPS)"| FE
+    FE -->|"2. Request JSON /api/v1/*<br/>(Bearer Token)"| BE
+    BE -->|"3. Query SQL (SSL/TLS)"| DB
+    BE -->|"4. Kirim Kode OTP"| SMTP
+    BE <-->|"5. Buat & Verifikasi QRIS"| QRIS
+    Cron -->|"Cleanup user belum verifikasi"| BE
+```
+
+**Penjelasan singkat alur:**
+1. Semua permintaan halaman web (`/`) dilayani oleh **Frontend React** hasil *build* Vite.
+2. Semua permintaan data (`/api/v1/*`) diteruskan oleh `vercel.json` ke entry point PHP serverless `backend/api/index.php`.
+3. **Pembayaran QRIS** saat ini memakai `SimulatorPaymentGateway` internal (menghasilkan QR berisi link `/simulasi-bayar/{code}` yang bisa diklik/scan untuk simulasi bayar lunas).
+4. **Email OTP** dikirim melalui konfigurasi SMTP (contoh di `.env.example`: `smtp.gmail.com`).
+
+---
+
+## 5. Struktur Folder
+
+```text
+KantinGO/
+├── package.json                 # Script monorepo root (pnpm dev, build, typecheck)
+├── pnpm-workspace.yaml          # Konfigurasi workspace pnpm
+├── composer.json                # Konfigurasi Composer di root (untuk build Vercel/PaaS)
+├── vercel.json                  # Konfigurasi routing, build, env, dan cron Vercel
+├── README.md                    # Dokumentasi & cheatsheet presentasi ini
+│
+├── frontend/                    # Aplikasi Frontend (React + TypeScript + Vite)
+│   ├── index.html               # Entry HTML utama
+│   ├── package.json             # Dependensi & script khusus frontend
+│   ├── vite.config.ts           # Konfigurasi Vite & TailwindCSS
+│   ├── vercel.json              # Rewrite SPA untuk deployment frontend terpisah
+│   ├── .env.example             # Template environment variable frontend
+│   └── src/
+│       ├── main.tsx             # Entry point React & seluruh definisi Route halaman
+│       ├── index.css            # Styling global & konfigurasi Tailwind
+│       ├── components/          # Komponen UI reusable (AppLayout, MenuCard, WarungCard, RequireAuth, dll.)
+│       │   └── partner/         # Layout & navigasi khusus dashboard Mitra
+│       ├── context/             # State global (VoucherContext, CartContext)
+│       ├── lib/                 # Helper, API client, auth, format, mock data, context user/order/notif
+│       │   ├── api.ts           # Semua fungsi pemanggilan endpoint backend
+│       │   ├── auth.ts          # Manajemen token Sanctum, role user, dan apiFetch
+│       │   ├── cart/            # State keranjang belanja
+│       │   ├── orders/          # State daftar pesanan
+│       │   ├── notifications/   # State notifikasi
+│       │   ├── user/            # State profil user
+│       │   └── mock/            # Data dummy lokal (hanya aktif jika VITE_USE_MOCK=true)
+│       └── pages/               # Halaman-halaman aplikasi
+│           ├── partner/         # Halaman aktif Mitra (PartnerDashboard, PartnerOrders, PartnerMenus, PartnerWallet, PartnerWarung)
+│           └── admin/           # Halaman aktif Admin (AdminLayout, AdminPartners, AdminSummary)
+│
+└── backend/                     # Aplikasi Backend (Laravel 13 REST API)
+    ├── api/index.php            # Entry point khusus Vercel Serverless PHP
+    ├── Procfile                 # Konfigurasi start command untuk PaaS (Heroku/Railway-style)
+    ├── composer.json            # Dependensi PHP & Laravel
+    ├── .env.example             # Template environment variable backend
+    ├── routes/
+    │   └── api.php              # Daftar seluruh endpoint API /api/v1/*
+    ├── bootstrap/app.php        # Konfigurasi routing, middleware alias, dan JSON exception handler
+    ├── config/                  # Konfigurasi Laravel (database, cors, sanctum, payment, wallet, dll.)
+    ├── app/
+    │   ├── Contracts/           # Interface PaymentGateway (memudahkan ganti ke Midtrans/Xendit nanti)
+    │   ├── Events/              # Event (PaymentPaid, OrderStatusChanged, OrderCompleted)
+    │   ├── Listeners/           # Aksi otomatis saat event terjadi (tambah saldo wallet, beri poin, kirim notif)
+    │   ├── Http/
+    │   │   ├── Controllers/Api/V1/  # Controller API versi 1 (Auth, Order, Payment, Partner*, Admin*, dll.)
+    │   │   ├── Middleware/      # Keamanan (RoleMiddleware, EnsureApprovedPartner, SecurityHeaders, AddEtag)
+    │   │   ├── Requests/        # Validasi input form/JSON sebelum masuk controller
+    │   │   └── Resources/       # Format output JSON agar konsisten
+    │   ├── Models/              # Representasi tabel database (Eloquent ORM)
+    │   ├── Policies/            # Aturan hak akses per data (misal: user hanya boleh lihat order miliknya)
+    │   └── Services/            # Logika bisnis inti (EmailOtpService, SimulatorPaymentGateway, WalletService, AuditLogger, ImageUploadService)
+    ├── database/
+    │   ├── migrations/          # Skema pembuatan & perubahan tabel database
+    │   ├── seeders/             # Data awal demo (UserSeeder, CatalogSeeder, VoucherSeeder, ReviewSeeder)
+    │   └── factories/           # Generator data palsu untuk testing
+    └── tests/Feature/           # Automated test API (Auth, OrderAndPayment, WalletAndPayout, SecurityAudit, dll.)
+```
+
+### Penjelasan Halaman Penting di `frontend/src/pages/`
+| File Halaman | Route URL | Fungsi |
+|--------------|-----------|--------|
+| `Home.tsx` | `/` | Beranda pembeli: daftar kantin, kategori, menu populer, dan warung. |
+| `Search.tsx` | `/search`, `/menus` | Pencarian menu dan warung berdasarkan kata kunci/kategori. |
+| `Warung.tsx` & `CanteenDetail.tsx` | `/warung`, `/warung/:id` | Menampilkan daftar kantin/warung beserta menu di dalamnya. |
+| `MenuDetail.tsx` | `/warung/:warungId/menu/:menuId` | Detail menu, pilihan *add-on*, catatan, dan tombol tambah ke keranjang. |
+| `Cart.tsx` | `/cart` | Keranjang belanja (mendukung pengelompokan item per warung). |
+| `Checkout.tsx` | `/checkout` | Pilih jam pengambilan (*pickup time*), pasang voucher, dan buat pesanan. |
+| `PaymentQris.tsx` | `/payment/qris` | Menampilkan QR Code QRIS, hitung mundur 15 menit, dan cek status lunas otomatis. |
+| `SimulasiBayar.tsx` | `/simulasi-bayar/:code` | Halaman simulasi scan QRIS untuk mengonfirmasi pembayaran secara instan. |
+| `CheckoutSuccess.tsx` | `/checkout/success` | Halaman konfirmasi setelah pembayaran berhasil. |
+| `Status.tsx` & `Receipt.tsx` | `/status`, `/status/:orderId` | Daftar pesanan aktif/riwayat, tombol konfirmasi ambil, dan struk digital. |
+| `Review.tsx` | `/review/:orderId` | Form memberi bintang & ulasan setelah pesanan selesai. |
+| `Voucher.tsx` & `VoucherSaya.tsx` | `/voucher`, `/voucher/saya` | Tukar poin dengan voucher dan lihat daftar voucher milik pembeli. |
+| `Login.tsx`, `Register.tsx`, `VerifyEmail.tsx` | `/login`, `/register`, `/verifikasi-email` | Autentikasi akun dan verifikasi kode OTP 6 digit. |
+| `partner/PartnerDashboard.tsx` | `/mitra` | Dashboard utama mitra warung (statistik pesanan & pendapatan). *(Catatan: file `MitraDashboard.tsx` dan `CanteenList.tsx` juga ada di folder `pages/`, namun route aktif memakai `partner/PartnerDashboard.tsx` dan `Warung.tsx`).* |
+| `partner/PartnerOrders.tsx` | `/mitra/pesanan` | Daftar pesanan masuk untuk mitra dan tombol ubah status ke `siap`. |
+| `partner/PartnerMenus.tsx` | `/mitra/menu` | Tambah, edit, hapus menu dan add-on milik warung. |
+| `partner/PartnerWallet.tsx` | `/mitra/dompet` | Cek saldo pending/available, rekap bulanan, simpan rekening bank, dan tarik dana. |
+| `admin/AdminPartners.tsx` & `AdminSummary.tsx` | `/admin`, `/admin/summary` | Halaman admin untuk menyetujui/menolak mitra baru dan melihat ringkasan saldo. |
+
+---
+
+## 6. Alur Kerja Utama (Pesan → Bayar → Ambil)
+
+```text
+[PEMBELI]                                  [SISTEM / BACKEND]                         [MITRA WARUNG]
+1. Pilih menu & addon -> Keranjang
+2. Checkout (pilih jam ambil + voucher) -> Buat Order (status: menunggu_pembayaran)
+3. Masuk halaman QRIS                   -> Generate kode bayar (expired 15 menit)
+4. Scan QR / buka /simulasi-bayar       -> Payment = paid, Order = diproses        -> Pesanan muncul di /mitra/pesanan
+                                           Saldo PENDING warung bertambah
+                                                                                      5. Masak pesanan -> klik "Siap Diambil"
+                                        <- Order = siap + kirim Notifikasi         <- (status berubah jadi siap)
+6. Ambil makanan & klik "Konfirmasi"    -> Order = selesai
+                                           Saldo PENDING -> AVAILABLE (siap tarik)
+                                           Pembeli dapat POIN otomatis
+7. Beri ulasan (Review)                 -> Rating warung & menu terupdate
+```
+
+**Detail penting di balik layar:**
+- **Idempotency-Key:** Saat klik *Checkout*, frontend mengirim header `Idempotency-Key` sehingga jika internet lambat dan tombol terklik 2x, pesanan tidak terbuat ganda.
+- **Biaya Layanan:** Setiap transaksi menambahkan `SERVICE_FEE = Rp 1.500` (didefinisikan di `Order::SERVICE_FEE`).
+- **Perhitungan Poin:** Pembeli mendapat `floor(total / 1000)` poin (minimal 1 poin) saat pesanan berstatus `selesai`.
+
+---
+
+## 7. Skema Database
+
+Database MariaDB memiliki tabel inti berikut (di luar tabel bawaan Laravel seperti `sessions`, `cache`, `jobs`, `personal_access_tokens`):
+
+```mermaid
+erDiagram
+    users ||--o{ warungs : "memiliki (owner_id)"
+    users ||--o{ orders : "memesan"
+    users ||--o{ user_vouchers : "mengklaim"
+    users ||--o{ point_transactions : "riwayat poin"
+    users ||--o{ reviews : "menulis"
+    users ||--o{ notifications : "menerima"
+
+    canteens ||--o{ warungs : "berisi"
+    warungs ||--o{ menus : "menjual"
+    warungs ||--o{ orders : "menerima"
+    warungs ||--|| wallets : "memiliki dompet"
+
+    categories ||--o{ menus : "mengelompokkan"
+    menus ||--o{ menu_addons : "memiliki opsi"
+
+    orders ||--|{ order_items : "berisi item"
+    orders ||--o{ payments : "dibayar lewat"
+    orders ||--o| reviews : "diulas pada"
+    vouchers ||--o{ user_vouchers : "dimiliki user"
+    vouchers ||--o{ orders : "dipakai di"
+
+    wallets ||--o{ wallet_transactions : "mencatat mutasi"
+    warungs ||--o| partner_bank_accounts : "rekening tujuan"
+    warungs ||--o{ withdrawals : "pengajuan tarik dana"
+```
+
+### Ringkasan Fungsi Tabel Utama
+| Kelompok | Nama Tabel | Fungsi Singkat |
+|----------|------------|----------------|
+| **Akun & Keamanan** | `users`, `email_otps`, `audit_logs` | Data pengguna/role, kode OTP verifikasi email, dan log aktivitas sensitif. |
+| **Katalog** | `canteens`, `warungs`, `categories`, `menus`, `menu_addons` | Data gedung kantin, stan warung, kategori makanan, menu, dan opsi tambahannya. |
+| **Transaksi** | `orders`, `order_items`, `payments` | Header pesanan (mendukung `checkout_group_id` multi-warung), detail item, dan data pembayaran QRIS. |
+| **Promo & Loyalitas** | `vouchers`, `user_vouchers`, `point_transactions` | Master voucher, kepemilikan voucher user, serta riwayat penambahan/pemakaian poin. |
+| **Dompet Mitra** | `wallets`, `wallet_transactions`, `partner_bank_accounts`, `withdrawals` | Saldo warung (`pending` & `available`), mutasi masuk/keluar, rekening bank, dan pencairan dana. |
+| **Interaksi & Media** | `reviews`, `notifications`, `media` | Ulasan pembeli, notifikasi dalam aplikasi, dan penyimpanan metadata gambar. |
+
+---
+
+## 8. Deployment (Vercel & Aiven)
+
+Project ini dikonfigurasi untuk berjalan secara **serverless** di **Vercel** (memakai `vercel.json` di root) dan database **MariaDB** di **Aiven** (juga terdapat `backend/Procfile` jika ingin deploy backend ke PaaS seperti Heroku/Railway).
+
+### Arsitektur Deployment di `vercel.json`
+- **Build Frontend:** `frontend/package.json` di-build dengan `@vercel/static-build` menghasilkan folder `dist/`.
+- **Build Backend:** `backend/api/index.php` dijalankan menggunakan runtime `vercel-php@0.7.3`.
+- **Routing:** Semua request ke `/api/*` dan `/sanctum/*` diarahkan ke Laravel (`backend/api/index.php`), sedangkan rute lainnya diarahkan ke Frontend React (`index.html`).
+- **Cron Job:** Vercel memanggil `/api/v1/cron/cleanup-unverified` setiap hari pukul `03:00` UTC untuk membersihkan akun yang tidak kunjung verifikasi email.
+
+### Environment Variables yang Dibutuhkan
+*(Hanya nama variabel — **jangan pernah** menuliskan nilai asli/rahasia di README atau Git!)*
+
+#### Backend (diatur di Dashboard Vercel / `.env` server)
+| Nama Variabel | Fungsi |
+|---------------|--------|
+| `APP_NAME`, `APP_ENV`, `APP_KEY`, `APP_DEBUG`, `APP_URL` | Identitas aplikasi, mode `production`, dan kunci enkripsi Laravel. |
+| `FRONTEND_URL` | URL frontend produksi (dipakai untuk aturan CORS & link QRIS). |
+| `DB_CONNECTION`, `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD` | Koneksi ke database MariaDB Aiven. |
+| `MYSQL_ATTR_SSL_CA` | Path/sertifikat SSL CA jika Aiven mewajibkan koneksi SSL terenkripsi *(cek konfigurasi Aiven Anda)*. |
+| `PAYMENT_DRIVER`, `PAYMENT_SIMULATOR_ENABLED` | Pengaturan driver pembayaran (`simulator`) dan izin aktif/tidaknya simulator. |
+| `PLATFORM_FEE_PERCENT`, `PAYOUT_MIN_AMOUNT`, `WALLET_ADMIN_FEE` | Pengaturan biaya platform & batas minimal penarikan dana mitra. |
+| `MAIL_MAILER`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM_ADDRESS` | Konfigurasi SMTP untuk mengirim email kode OTP. |
+| `CRON_SECRET` | Token rahasia untuk mengamankan endpoint cron `/api/v1/cron/cleanup-unverified`. |
+| `SEED_PASSWORD` | Password default akun demo saat menjalankan seeder. |
+
+#### Frontend (diatur di Vercel / `frontend/.env`)
+| Nama Variabel | Fungsi |
+|---------------|--------|
+| `VITE_API_URL` | Base URL backend API (misal `/api/v1` jika satu domain di Vercel, atau `http://localhost:8000/api/v1` di lokal). |
+| `VITE_USE_MOCK` | `false` untuk pakai backend asli, `true` untuk mode data dummy lokal tanpa backend. |
+
+---
+
+## 9. Cara Menjalankan Lokal
+
+### Prerequisites (Alat yang Harus Terpasang)
+- **Git**
+- **Node.js** versi >= 22
+- **pnpm** versi 12 (`corepack enable && corepack prepare pnpm@12.18.0 --activate`)
+- **PHP** versi >= 8.3 (dengan ekstensi `pdo_mysql`, `mbstring`, `openssl`, `xml`, `curl`, `zip`, `ctype`, `fileinfo`, `tokenizer`)
+- **Composer** versi 2
+- **MariaDB** (atau MySQL lokal via XAMPP/Laragon/Docker)
+
+### Langkah Instalasi
+1. **Clone repositori & install dependensi root/frontend:**
+   ```bash
+   git clone https://github.com/athartartar/KantinGO.git
+   cd KantinGO
+   pnpm install
+   ```
+2. **Install dependensi backend:**
+   ```bash
+   cd backend
+   composer install
+   ```
+3. **Siapkan database MariaDB lokal:**
+   Buat database bernama `kantingo` dengan collation `utf8mb4_unicode_ci`.
+4. **Konfigurasi environment backend:**
+   ```bash
+   cp .env.example .env
+   php artisan key:generate
+   ```
+   Buka `backend/.env`, sesuaikan `DB_USERNAME`, `DB_PASSWORD`, set `APP_ENV=local`, `APP_DEBUG=true`, `PAYMENT_SIMULATOR_ENABLED=true`, dan isi `SEED_PASSWORD=password123` (bebas).
+5. **Jalankan migrasi & data awal (seeder):**
+   ```bash
+   php artisan migrate
+   php artisan db:seed
+   cd ..
+   ```
+6. **Konfigurasi environment frontend:**
+   ```bash
+   cp frontend/.env.example frontend/.env
+   ```
+   *(Default sudah mengarah ke `http://localhost:8000/api/v1` dan `VITE_USE_MOCK=false`.)*
+
+### Menjalankan Aplikasi
 ```bash
-# Dari root KantinGO — jalankan frontend & backend sekaligus
+# Jalankan frontend (port 5173) & backend (port 8000) bersamaan dari root:
 pnpm dev
 ```
+- **Frontend:** `http://localhost:5173`
+- **Backend API:** `http://localhost:8000/api/v1`
+- **Health Check:** `http://localhost:8000/api/v1/health`
 
-| Layanan | URL |
-|---------|-----|
-| **Frontend** | http://localhost:5173 |
-| **Backend API** | http://localhost:8000/api/v1 |
-| **Health check** | http://localhost:8000/api/v1/health |
-
-Untuk menjalankan terpisah:
-```bash
-pnpm dev:frontend   # hanya React (port 5173)
-pnpm dev:backend    # hanya Laravel (port 8000)
-```
-
----
-
-## Akun Demo (Seed)
-
-Semua akun menggunakan password yang kamu isi di `SEED_PASSWORD` (contoh: `password123`).
-
-| Email | Nama | Role |
-|-------|------|------|
-| `customer1@kantingo.id` | Ahmad Zaki | 👤 Customer |
-| `customer2@kantingo.id` | Dinda Maharani | 👤 Customer |
-| `mitra@kantingo.id` | Bu Siti | 🏪 Pemilik Warung |
-| `owner.warung2@kantingo.id` | Barista Kedai Kopi | 🏪 Pemilik Warung |
-| `admin@kantingo.id` | Admin KantinGO | ⚙️ Admin |
-
-> **Tips**: login dengan `customer1@kantingo.id` untuk mencoba alur pelanggan lengkap (pesan → checkout → bayar QRIS → ambil).
+### Akun Demo (Hasil `db:seed`)
+Password semua akun sesuai nilai `SEED_PASSWORD` di `backend/.env`:
+| Peran | Email |
+|-------|-------|
+| 👤 Pembeli | `customer1@kantingo.id` / `customer2@kantingo.id` |
+| 🏪 Mitra (Disetujui) | `mitra@kantingo.id` |
+| 🏪 Mitra (Menunggu Approval) | `mitra.pending@kantingo.id` |
+| 🛡️ Admin | `admin@kantingo.id` |
 
 ---
 
-## Alur Penggunaan Utama
+## 10. Catatan Presentasi (Cheatsheet UAS)
 
-```
-Beranda → Pilih Menu → Detail Menu → Tambah ke Keranjang
-→ Keranjang → Checkout (pilih waktu & voucher) → Bayar QRIS
-→ Konfirmasi → Pantau Status Pesanan
-```
+### ⏱️ Elevator Pitch (30 Detik)
+> *"KantinGO adalah aplikasi web pre-order dan pick-up untuk kantin kampus. Mahasiswa bisa memilih menu dari beberapa warung sekaligus, menentukan jam pengambilan, membayar non-tunai lewat QRIS, lalu tinggal ambil saat makanan sudah siap tanpa antre. Di sisi penjual, mitra warung punya dashboard untuk kelola menu, terima pesanan lunas secara otomatis, dan mencairkan saldo penghasilan mereka."*
 
----
+### 🎯 5 Poin Kunci yang Harus Disebutkan
+1. **Multi-Role System:** Ada 3 peran dengan hak akses terpisah — Pembeli (`customer`), Mitra Warung (`warung_owner`), dan Admin (`admin`).
+2. **Checkout Multi-Warung & Idempotency:** Satu kali checkout bisa membeli dari beberapa warung sekaligus (`checkout_group_id`) dan aman dari klik ganda berkat `Idempotency-Key`.
+3. **Escrow / Wallet Bertahap:** Uang pembayaran masuk ke saldo `pending` mitra dulu saat lunas, dan baru berpindah ke saldo `available` (bisa ditarik) setelah pembeli mengonfirmasi pesanan diambil.
+4. **Keamanan Berlapis:** Password di-hash (`argon2id`/`bcrypt`), verifikasi OTP email, token Sanctum kedaluwarsa 12 jam, rate limiting login, hingga *audit log*.
+5. **Arsitektur Modern & Serverless:** Frontend React 19 + TypeScript berkomunikasi dengan REST API Laravel 13, di-deploy di Vercel dengan database MariaDB di Aiven.
 
-## Struktur Proyek
-
-```
-KantinGO/
-├── frontend/               # React + TypeScript + Vite
-│   ├── src/
-│   │   ├── components/     # Komponen UI yang dapat dipakai ulang
-│   │   ├── pages/          # Halaman (Route)
-│   │   ├── lib/
-│   │   │   ├── api.ts      # Semua pemanggilan API ke backend
-│   │   │   ├── auth/       # Login, token, Sanctum
-│   │   │   ├── cart/       # Context keranjang belanja
-│   │   │   ├── orders/     # Context pesanan
-│   │   │   └── mock/       # Data mock (hanya aktif jika VITE_USE_MOCK=true)
-│   │   └── main.tsx
-│   └── .env                # Konfigurasi Vite (buat dari .env.example)
-│
-├── backend/                # Laravel 11 API
-│   ├── app/
-│   │   ├── Http/Controllers/Api/   # Controller API
-│   │   ├── Http/Resources/         # API Resource (transformer)
-│   │   └── Models/                 # Eloquent Models
-│   ├── database/
-│   │   ├── migrations/     # Skema tabel
-│   │   └── seeders/        # Data demo
-│   └── .env                # Konfigurasi Laravel (buat dari .env.example)
-│
-├── package.json            # Script root (pnpm dev, build, dll.)
-└── pnpm-workspace.yaml
-```
+### ⚖️ Kelebihan & Keterbatasan Project
+| Kelebihan | Keterbatasan |
+|-----------|--------------|
+| Alur bisnis lengkap dari pesan, bayar, dompet mitra, poin, hingga ulasan. | Pembayaran QRIS masih menggunakan **simulator internal** (belum terhubung ke Midtrans/Xendit asli). |
+| Keamanan API sangat diperhatikan (Policy, Rate Limit, Timing-attack protection, Audit Log). | Update status masih menggunakan *polling* berkala (`useAutoRefresh`), belum memakai WebSocket/real-time push. |
+| Sudah memiliki *automated feature tests* di `backend/tests/Feature/`. | Upload media/gambar di environment serverless Vercel bersifat *ephemeral* jika memakai disk lokal (perlu object storage seperti S3 untuk skala produksi besar). |
 
 ---
 
-## Perintah Berguna
+## 11. FAQ Dosen (Simulasi Tanya Jawab Penguji)
 
-```bash
-# Build frontend untuk produksi
-pnpm build
+1. **Kenapa memilih React dibanding Blade bawaan Laravel?**
+   > Karena kami ingin memisahkan tampilan (*frontend*) dan logika/data (*backend*) lewat REST API. Dengan React + Vite, perpindahan halaman terasa cepat tanpa reload (SPA) dan API Laravel yang sama siap dipakai jika nanti ingin dibuatkan aplikasi mobile (Android/iOS).
 
-# Cek TypeScript tanpa build
-pnpm typecheck
+2. **Bagaimana keamanan login dan proteksi datanya?**
+   > Kami memakai **Laravel Sanctum** dengan *Bearer Token* yang punya masa berlaku 12 jam dan hak akses sesuai role (*abilities*). Password di-hash, registrasi wajib verifikasi OTP email, endpoint auth dibatasi dengan *rate limiter* agar tidak kena *brute-force*, dan setiap akses data dicek lewat Laravel Policy (pembeli A tidak bisa mengintip order pembeli B).
 
-# Reset database dan isi ulang seed (dari dalam backend/)
-php artisan migrate:fresh --seed
+3. **Bagaimana alur pembayaran QRIS bekerja? Apakah sudah uang asli?**
+   > Belum uang asli — kami mengimplementasikan *interface* `PaymentGateway` dengan `SimulatorPaymentGateway`. Saat checkout, backend membuat kode pembayaran berlaku 15 menit dan frontend merendernya jadi QR Code (`qrcode.react`). Saat link QR dibuka, status otomatis berubah `paid` dan memicu event ke order & dompet mitra. Ke depannya, tinggal membuat class baru (misal `MidtransPaymentGateway`) tanpa mengubah controller.
 
-# Tambah/ubah data via tinker (dari dalam backend/)
-php artisan tinker
+4. **Bagaimana jika pembeli tidak sengaja klik tombol Bayar / Checkout dua kali?**
+   > Frontend mengirim header `Idempotency-Key` unik setiap transaksi. Di backend (`OrderController@store`), jika key tersebut sudah pernah diproses untuk user yang sama, sistem mengembalikan order yang sudah ada (HTTP 200) alih-alih membuat pesanan kembar.
 
-# Lihat semua route API
-php artisan route:list --path=api
-```
+5. **Bagaimana cara mencegah kecurangan saldo di dompet mitra?**
+   > Kami menggunakan transaksi database (`DB::transaction`) dengan *pessimistic locking* (`lockForUpdate()`) saat memproses pembayaran dan penarikan dana. Selain itu, dana hasil penjualan masuk ke saldo `pending` terlebih dahulu dan baru menjadi `available` setelah pesanan berstatus `selesai`.
 
----
+6. **Bagaimana cara aplikasi menangani jika ada user memesan dari 2 warung berbeda sekaligus?**
+   > Backend secara otomatis memecah keranjang menjadi 2 record `orders` (satu per warung) yang diikat dengan satu `checkout_group_id` yang sama, sehingga pembeli cukup melakukan **satu kali pembayaran QRIS** untuk total gabungan kedua warung tersebut.
 
-## Troubleshooting
+7. **Kenapa memakai MariaDB di Aiven dan hosting di Vercel?**
+   > Vercel memudahkan deployment monorepo (frontend statis + serverless PHP) langsung dari GitHub secara gratis, sedangkan Aiven menyediakan layanan *managed* MariaDB di cloud sehingga database tetap persisten dan bisa diakses dari mana saja.
 
-### ❌ `SEED_PASSWORD belum diatur`
-Isi `SEED_PASSWORD=password123` (atau nilai lain) di `backend/.env` sebelum menjalankan `db:seed`.
-
-### ❌ CORS error di browser
-Pastikan `FRONTEND_URL=http://localhost:5173` di `backend/.env` sudah benar dan backend berjalan di port 8000.
-
-### ❌ `php artisan serve` port sudah dipakai
-```bash
-php artisan serve --port=8001
-# lalu ubah VITE_API_URL=http://localhost:8001/api/v1 di frontend/.env
-```
-
-### ❌ Halaman putih / error di browser
-Buka DevTools (F12) → Console untuk melihat pesan error. Pastikan backend berjalan dan `VITE_API_URL` sudah benar.
-
-### ❌ `pdo_mysql` tidak ditemukan (Linux)
-```bash
-sudo apt install php8.3-mysql   # Ubuntu/Debian
-sudo dnf install php-mysqlnd    # Fedora/RHEL
-```
+8. **Apakah aplikasi ini sudah diuji?**
+   > Ya, di backend tersedia *Feature Tests* (`backend/tests/Feature/`) yang menguji autentikasi, OTP, alur order & pembayaran, dompet & penarikan dana, hak akses mitra/admin, serta audit keamanan.
 
 ---
 
-## Teknologi
+## 12. Glosarium
 
-| Lapisan | Teknologi |
-|---------|-----------|
-| Frontend | React 19, TypeScript, Vite 6, TailwindCSS 4, TanStack Query 5, React Router 7 |
-| Backend | Laravel 11, PHP 8.3, Sanctum (auth token), MariaDB |
-| Tools | pnpm 12, Composer 2, Concurrently |
+| Istilah | Arti Sederhana |
+|---------|----------------|
+| **API (REST API)** | Jembatan komunikasi berbasis HTTP/JSON antara tampilan depan (Frontend) dan server (Backend). |
+| **Bearer Token / Sanctum** | "Kunci digital" yang dikirim di header setiap request agar server tahu siapa user yang sedang login. |
+| **CORS** | Aturan keamanan browser yang mengizinkan frontend (misal port 5173) mengakses backend (misal port 8000). |
+| **Cron Job** | Tugas terjadwal otomatis di server (di KantinGO berjalan jam 03:00 UTC untuk hapus akun belum verifikasi). |
+| **Eloquent ORM** | Fitur Laravel untuk berinteraksi dengan tabel database menggunakan kode PHP, tanpa banyak menulis query SQL mentah. |
+| **Idempotency Key** | Kode unik per transaksi agar request yang terkirim berulang kali hanya diproses satu kali. |
+| **Migration & Seeder** | *Migration* = cetak biru struktur tabel database; *Seeder* = skrip pengisi data awal/demo ke database. |
+| **Monorepo** | Pola penyimpanan di mana kode frontend dan backend diletakkan dalam satu repositori Git yang sama. |
+| **OTP (One-Time Password)** | Kode verifikasi sekali pakai (6 digit) yang dikirim ke email saat mendaftar. |
+| **Polling (`useAutoRefresh`)** | Teknik di frontend untuk mengecek data terbaru ke server secara berkala setiap beberapa detik. |
+| **QRIS** | Standar kode QR pembayaran nasional Indonesia (di project ini disimulasikan secara internal). |
+| **SPA (Single Page Application)** | Aplikasi web yang memuat satu halaman HTML utama lalu mengganti isinya secara dinamis lewat JavaScript tanpa reload penuh. |
