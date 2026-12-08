@@ -172,21 +172,6 @@ export default function ProfileInfo() {
             Melalui fitur pemesanan di awal (*pre-order*), estimasi waktu pick-up presisi, pembayaran QRIS instan, dan struk digital, mahasiswa dapat menikmati makanan favorit tanpa khawatir kehabisan waktu istirahat kuliah.
           </p>
         </div>
-
-        {/* Info Kelompok / Technopreneurship */}
-        <div className="bg-surface rounded-2xl p-4 border border-blue-100 text-left space-y-2">
-          <div className="flex items-center gap-2 text-primary font-bold text-xs uppercase tracking-wider">
-            <Sparkles className="w-4 h-4 text-primary" />
-            <span>Karya Technopreneurship - Kelompok 1</span>
-          </div>
-          <ul className="text-xs text-navy/70 space-y-1 list-disc list-inside">
-            <li>Muhammad Athar Rizwan Alfaiz</li>
-            <li>Jeremy Hasintongan</li>
-            <li>Muhammad Reis Rajaana Atallah</li>
-            <li>Radhitya Fadlurrahman Johari</li>
-            <li>Desvia Maharani Kurniawan</li>
-          </ul>
-        </div>
       </div>
     </div>
   );
