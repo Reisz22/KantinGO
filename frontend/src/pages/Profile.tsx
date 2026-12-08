@@ -519,9 +519,7 @@ export default function Profile() {
         </div>
       </main>
 
-      {/* ==================================================== */}
-      {/* MODAL DIALOG KONFIRMASI KELUAR                       */}
-      {/* ==================================================== */}
+
       {isLogoutModalOpen && (
         <div
           role="dialog"

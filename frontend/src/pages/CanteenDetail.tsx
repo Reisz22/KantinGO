@@ -8,6 +8,7 @@ import PageHeader from "../components/PageHeader";
 import PillTabs from "../components/PillTabs";
 import { getWarungById, getWarungMenus } from "../lib/api";
 import { useCart } from "../lib/cart";
+import Skeleton from "../components/Skeleton";
 
 export default function CanteenDetail() {
   const { id, warungId } = useParams<{ id?: string; warungId?: string }>();
@@ -51,10 +52,10 @@ export default function CanteenDetail() {
   if (isWarungLoading) {
     return (
       <div className="w-full max-w-6xl mx-auto p-4 md:px-6 lg:px-8 py-8 space-y-6">
-        <div className="h-40 rounded-3xl bg-white border border-blue-100 animate-pulse" />
+        <Skeleton className="h-40 rounded-3xl" />
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {[1, 2, 3].map((i) => (
-            <div key={i} className="h-56 rounded-3xl bg-white border border-blue-100 animate-pulse" />
+            <Skeleton key={i} className="h-56 rounded-3xl" />
           ))}
         </div>
       </div>

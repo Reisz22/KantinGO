@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
 import { Link } from "react-router-dom";
 import { getWarungs } from "../lib/api";
+import Skeleton from "./Skeleton";
 import WarungCard from "./WarungCard";
 
 export default function WarungList() {
@@ -36,10 +37,7 @@ export default function WarungList() {
       {isLoading ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-6">
           {[1, 2, 3].map((i) => (
-            <div
-              key={i}
-              className="h-32 rounded-3xl bg-white border border-blue-100 animate-pulse"
-            />
+            <Skeleton key={i} className="h-32 rounded-3xl" />
           ))}
         </div>
       ) : (

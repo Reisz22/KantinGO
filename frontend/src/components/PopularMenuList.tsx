@@ -6,6 +6,7 @@ import { getMenus, getWarungs } from "../lib/api";
 import { useCart } from "../lib/cart";
 import { formatRupiah } from "../lib/format";
 import type { Menu } from "../lib/mock/types";
+import Skeleton from "./Skeleton";
 
 interface PopularMenuListProps {
   onAddToCart?: (menu: any, e?: React.MouseEvent) => void;
@@ -206,14 +207,14 @@ export default function PopularMenuList({ onAddToCart }: PopularMenuListProps) {
           {Array.from({ length: 4 }).map((_, i) => (
             <div
               key={i}
-              className="w-[145px] min-w-[145px] bg-white rounded-2xl p-3 shadow-xs animate-pulse space-y-2 md:w-full md:min-w-0"
+              className="w-[145px] min-w-[145px] bg-white rounded-2xl p-3 shadow-xs space-y-2 md:w-full md:min-w-0"
             >
-              <div className="w-full aspect-square bg-slate-200 rounded-xl" />
-              <div className="h-4 bg-slate-200 rounded-md w-3/4" />
-              <div className="h-3 bg-slate-200 rounded-md w-1/2" />
+              <Skeleton className="w-full aspect-square rounded-xl" />
+              <Skeleton className="h-4 rounded-md w-3/4" />
+              <Skeleton className="h-3 rounded-md w-1/2" />
               <div className="flex justify-between items-center pt-2">
-                <div className="h-4 bg-slate-200 rounded-md w-1/2" />
-                <div className="w-7 h-7 bg-slate-200 rounded-full" />
+                <Skeleton className="h-4 rounded-md w-1/2" />
+                <Skeleton className="w-7 h-7 rounded-full" />
               </div>
             </div>
           ))}

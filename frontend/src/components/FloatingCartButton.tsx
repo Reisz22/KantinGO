@@ -22,7 +22,7 @@ export default function FloatingCartButton({
   return (
     <aside
       aria-label="Keranjang Belanja Mengambang"
-      className={`fixed z-40 bottom-20 md:bottom-8 right-4 md:right-8 transition-transform duration-300 animate-slideUp ${className}`}
+      className={`fixed z-40 bottom-[calc(7rem+env(safe-area-inset-bottom))] md:bottom-8 right-4 md:right-8 transition-transform duration-300 animate-slideUp ${className}`}
     >
       <Link
         to={to}

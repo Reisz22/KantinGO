@@ -12,6 +12,7 @@ import { Link, useParams } from "react-router-dom";
 import PageHeader from "../components/PageHeader";
 import { getReviews, getWarungById } from "../lib/api";
 import type { Review } from "../lib/mock/types";
+import Skeleton from "../components/Skeleton";
 
 export default function WarungProfile() {
   const { warungId } = useParams<{ warungId: string }>();
@@ -54,8 +55,8 @@ export default function WarungProfile() {
   if (isWarungLoading) {
     return (
       <div className="w-full max-w-6xl mx-auto px-4 md:px-6 lg:px-8 py-8 space-y-6">
-        <div className="h-32 rounded-3xl bg-white border border-blue-100 animate-pulse" />
-        <div className="h-64 rounded-3xl bg-white border border-blue-100 animate-pulse" />
+        <Skeleton className="h-32 rounded-3xl" />
+        <Skeleton className="h-64 rounded-3xl" />
       </div>
     );
   }
@@ -146,16 +147,7 @@ export default function WarungProfile() {
         </div>
       </section>
 
-      {/* ==================================================== */}
-      {/* LAYOUT RESPONSIVE:                                   */}
-      {/* Mobile: 1 kolom vertical.                           */}
-      {/* Desktop (lg): 2 Kolom (Kiri Info & Rating Sticky,   */}
-      {/*               Kanan List Kartu Ulasan)              */}
-      {/* ==================================================== */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* ================================================== */}
-        {/* KOLOM KIRI (lg:col-span-5): Deskripsi & Rating     */}
-        {/* ================================================== */}
         <div className="lg:col-span-5 space-y-6 lg:sticky lg:top-6">
           {/* Kartu Deskripsi Warung */}
           <div className="bg-white border border-blue-100 rounded-3xl p-5 md:p-6 shadow-soft space-y-4">
@@ -257,9 +249,7 @@ export default function WarungProfile() {
           </div>
         </div>
 
-        {/* ================================================== */}
-        {/* KOLOM KANAN (lg:col-span-7): List Kartu Ulasan     */}
-        {/* ================================================== */}
+
         <section
           aria-labelledby="daftar-ulasan-heading"
           className="lg:col-span-7 space-y-4"

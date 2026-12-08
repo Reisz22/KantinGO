@@ -14,6 +14,7 @@ import { getMenuById, getWarungById } from "../lib/api";
 import { useCart } from "../lib/cart";
 import { formatRupiah } from "../lib/format";
 import type { CartAddOn } from "../lib/mock/types";
+import Skeleton from "../components/Skeleton";
 
 export default function MenuDetail() {
   const { warungId, menuId } = useParams<{ warungId: string; menuId: string }>();
@@ -102,8 +103,8 @@ export default function MenuDetail() {
     return (
       <div className="w-full max-w-6xl mx-auto px-4 md:px-6 lg:px-8 py-8">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-5 h-96 rounded-3xl bg-white border border-blue-100 animate-pulse" />
-          <div className="lg:col-span-7 h-96 rounded-3xl bg-white border border-blue-100 animate-pulse" />
+          <Skeleton className="lg:col-span-5 h-96 rounded-3xl" />
+          <Skeleton className="lg:col-span-7 h-96 rounded-3xl" />
         </div>
       </div>
     );
