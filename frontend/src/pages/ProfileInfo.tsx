@@ -158,9 +158,6 @@ export default function ProfileInfo() {
           <h2 className="text-2xl font-black text-navy tracking-tight">
             Kantin<span className="text-primary">GO</span>
           </h2>
-          <span className="inline-block text-xs font-bold text-primary bg-surface px-3 py-1 rounded-full border border-blue-100">
-            Versi Prototype 1.0 (Technopreneurship)
-          </span>
         </div>
 
         {/* Deskripsi */}
